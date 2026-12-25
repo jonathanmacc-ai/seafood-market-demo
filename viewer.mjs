@@ -206,6 +206,7 @@ function canWalk(x,z,margin=.21) {
 }
 function freeFloor(x,y,margin=.21) {
   if (x< -1 || x>8.18 || y<-.96 || y>9.33) return false;
+  if (x>2.16 && y<6.44 && x-2.16+6.44-y < .84+margin*Math.SQRT2) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < margin*margin) &&
     !pails.some(([a,b]) => (x-a)**2+(y-b)**2 < (margin+.16)**2);
@@ -287,7 +288,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=20'),model('./Trolley.glb?v=21')]);
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=22'),model('./Trolley.glb?v=21')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
@@ -479,10 +480,10 @@ async function main() {
     setMode('walk');
   }
 
-  function selectFish(index) {
+  function selectFish(index,corner=false) {
     selected = products[index];
     quantity = 1;
-    highlight.box.setFromObject(items[index]);
+    highlight.box.setFromObject(corner?geometry.getObjectByName('Corner salmon heads'):items[index]);
     highlight.visible = true;
     for (const [i, button] of Array.from(fish.children).entries()) {
       button.setAttribute('aria-pressed', String(i === index));
@@ -706,6 +707,14 @@ async function main() {
     const ray = new T.Raycaster();
     ray.setFromCamera(pointer,camera);
     const point = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-1.23),new T.Vector3());
+    if (point) {
+      // Map the actual equilateral insert, including the tip over the existing ice.
+      const u=point.x-2.16,v=6.44+point.z, inset=.84-u-v;
+      if(inset>=0 && Math.abs(u-v)<=.84-inset/Math.sqrt(3)) {
+        selectFish(0,true);
+        return;
+      }
+    }
     if (!point || point.z > -6.5 || point.z < -7.5) return;
     const index = Math.floor((point.x-2.212)/.397);
     if (products[index]) selectFish(index);
