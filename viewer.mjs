@@ -453,7 +453,7 @@ async function main() {
     }else stand();
   }
   const phone=setupPhone(gl,updateSound,async code=>{
-    if(!outfits.has(code))outfits.set(code,rig(T,await model('./Cap.glb?v=30'),1.76));
+    if(!outfits.has(code))outfits.set(code,rig(T,await model('./Cap.glb?v=30b'),1.76));
     actor.remove(worker);
     ({worker,clip,mixer,walk,oppositeStep,stand,push:posePush,hand}=outfits.get(code));
     actor.add(worker);raisePhone(phone.open);
