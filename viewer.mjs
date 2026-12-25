@@ -416,6 +416,8 @@ async function main() {
   function setMode(next) {
     if (mode === 'walk') savedView = {yaw,pitch};
     mode = next;
+    if(mode!=='walk')releaseMouse();
+    pauseLook(false);
     moving = false;
     stride = 0;
     pushBlend = 0;
@@ -622,6 +624,69 @@ async function main() {
     byId('fullscreen').textContent = document.fullscreenElement ? '退出全螢幕' : '全螢幕';
   });
 
+  // Free look starts on hover. A movement key allows continuous rotation
+  // across the edge of the display on browsers supporting pointer lock.
+  const coarse=matchMedia('(pointer:coarse)');
+  const help=byId('help'), normalHelp=help.textContent;
+  let touchMode=coarse.matches, paused=false, lastMouse=null, locked=false;
+  const lockedHere=()=>document.pointerLockElement===gl;
+  function releaseMouse() {
+    lastMouse=null;
+    if(lockedHere()) document.exitPointerLock();
+  }
+  function pauseLook(value) {
+    paused=value;
+    lastMouse=null;
+    help.textContent=value ? 'WASD 繼續行路同轉鏡頭 · E 互動' : normalHelp;
+  }
+  function useTouch(value){
+    touchMode=value;
+    document.documentElement.classList.toggle('touch',value);
+    if(value)releaseMouse();
+    else releaseStick();
+    pauseLook(false);
+  }
+  useTouch(coarse.matches || (navigator.maxTouchPoints>0 && !matchMedia('(pointer:fine)').matches));
+  coarse.addEventListener?.('change',e=>useTouch(e.matches));
+  document.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'&&!touchMode)useTouch(true);
+    if(e.pointerType==='mouse'&&touchMode)useTouch(false);
+  },true);
+  document.addEventListener('pointerlockchange',()=>{
+    const hadLock=locked;
+    locked=lockedHere();
+    lastMouse=null;
+    if(locked && (mode!=='walk'||touchMode||paused))releaseMouse();
+    if(hadLock&&!locked&&mode==='walk'&&!touchMode)pauseLook(true);
+  });
+  async function captureMouse(){
+    if(touchMode)useTouch(false);
+    if(paused)pauseLook(false);
+    if(lockedHere()||!gl.requestPointerLock)return;
+    try { await gl.requestPointerLock(); }
+    catch { lastMouse=null; } // Hover remains available when capture is denied.
+  }
+  function look(dx,dy){
+    if(!dx&&!dy)return;
+    yaw-=dx*.005;
+    pitch=T.MathUtils.clamp(pitch-dy*.004,-.66,.02);
+    dirty=true;
+  }
+  document.addEventListener('mousemove',event=>{
+    if(lockedHere()&&mode==='walk'&&!paused)look(event.movementX,event.movementY);
+  });
+  gl.addEventListener('pointerleave',()=>{lastMouse=null;});
+  gl.addEventListener('pointermove',event=>{
+    if(event.pointerType!=='mouse'||lockedHere()||paused||drag||
+        (mode!=='walk'&&mode!=='face'))return;
+    if(touchMode){
+      if(!event.movementX&&!event.movementY)return;
+      useTouch(false);
+    }
+    if(lastMouse)look(event.clientX-lastMouse[0],event.clientY-lastMouse[1]);
+    lastMouse=[event.clientX,event.clientY];
+  });
+
   const arrows = {ArrowUp:'w', ArrowDown:'s', ArrowLeft:'a', ArrowRight:'d'};
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -630,6 +695,10 @@ async function main() {
       event.preventDefault();
       route = [];
       keys.add(key);
+      if(!event.repeat&&key!=='shift')captureMouse();
+    } else if(mode==='walk'&&key==='escape'&&!touchMode){
+      pauseLook(true);
+      releaseMouse();
     } else if (!event.repeat && (key === 'e' || key === ' ' || key === 'enter')) {
       event.preventDefault();
       interact();
@@ -655,7 +724,7 @@ async function main() {
     dirty = true;
   }
 
-  window.addEventListener('blur', () => { stopInput(); route = []; });
+  window.addEventListener('blur', () => { stopInput(); route = []; releaseMouse(); });
   function moveStick(event) {
     if (event.pointerId !== stickPointer) return;
     const rect = stick.getBoundingClientRect();
@@ -683,14 +752,13 @@ async function main() {
     });
   }
   gl.addEventListener('pointerdown', event => {
-    if ((mode !== 'walk' && mode !== 'face') || drag) return;
+    if (event.pointerType==='mouse'||(mode !== 'walk' && mode !== 'face') || drag) return;
     gl.setPointerCapture(event.pointerId);
     drag = [event.clientX,event.clientY,event.pointerId];
   });
   gl.addEventListener('pointermove', event => {
     if (!drag || drag[2] !== event.pointerId) return;
-    yaw -= (event.clientX-drag[0])*.005;
-    pitch = T.MathUtils.clamp(pitch-(event.clientY-drag[1])*.004, -.66, .02);
+    look(event.clientX-drag[0],event.clientY-drag[1]);
     drag = [event.clientX,event.clientY,event.pointerId];
     dirty = true;
   });
@@ -721,12 +789,21 @@ async function main() {
     if (products[index]) selectFish(index);
   });
 
-  const boom = 2.68;
+  let boom = 2.68;
+  gl.addEventListener('wheel',event=>{
+    if(mode!=='walk'||!event.altKey||event.ctrlKey||event.metaKey)return;
+    event.preventDefault();
+    // Trackpads report pixels, some mouse wheels report lines or pages.
+    const unit=event.deltaMode===1 ? 32 : event.deltaMode===2 ? host.clientHeight : 1;
+    const distance=T.MathUtils.clamp(event.deltaY*unit,-240,240);
+    boom=T.MathUtils.clamp(boom*Math.exp(distance*.001),1.65,3.8);
+    dirty=true;
+  },{passive:false});
 
   function followCamera(dt) {
     // Manual travel is always relative to the visible frame. The camera
-    // tracks position, but only navigated routes steer the view automatically.
-    if (moving && route.length && !drag) {
+    // tracks position. Only touch navigation steers the view automatically.
+    if (touchMode && moving && route.length && !drag) {
       const turn = Math.atan2(Math.sin(gaze-yaw),Math.cos(gaze-yaw));
       yaw += T.MathUtils.clamp(turn*(1-Math.exp(-4.2*dt)),-2.25*dt,2.25*dt);
       pitch = T.MathUtils.damp(pitch,-.43,3.2,dt);
