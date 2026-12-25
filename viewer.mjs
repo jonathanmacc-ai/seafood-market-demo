@@ -17,6 +17,38 @@ const stations = {
 const money = amount => '$' + amount.toFixed(2);
 const weight = grams => (grams / 1000).toFixed(2) + ' kg';
 
+// Reflect the rectangular ceiling panels only where the floor has a water film.
+function wetTileMaterial() {
+  return new T.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    vertexShader: `
+      varying vec3 world;
+      void main() {
+        world = (modelMatrix * vec4(position,1.)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 world;
+      float panel(vec2 p, vec2 centre) {
+        vec2 d = abs(p-centre);
+        return (1.-smoothstep(.38,.78,d.x))*(1.-smoothstep(.14,.52,d.y));
+      }
+      void main() {
+        vec3 eye = normalize(cameraPosition-world);
+        vec2 p = world.xz - eye.xz * (3. / max(.18,eye.y));
+        vec2 ripple = vec2(sin(world.x*251.+world.z*87.),sin(world.z*188.+world.x*56.));
+        p += ripple*.072;
+        float reflection = panel(p,vec2(1.8,-8.4)) + panel(p,vec2(4.8,-8.4))
+          + panel(p,vec2(7.2,-8.4)) + panel(p,vec2(4.8,-2.4)) + panel(p,vec2(7.2,-3.6));
+        float pink = (1.-smoothstep(.06,.42,abs(p.y+6.69))) * (1.-smoothstep(2.,2.5,abs(p.x-4.36)));
+        vec3 colour = vec3(.057,.062,.058) + reflection*vec3(1.,.94,.76) + pink*vec3(.8,.07,.13);
+        gl_FragColor = vec4(colour,.27+.24*reflection+.16*pink);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+}
+
 function attribute(json, binary, index) {
   const a = json.accessors[index];
   const v = json.bufferViews[a.bufferView];
@@ -73,6 +105,7 @@ async function model(path) {
     return tex;
   });
   const mats = json.materials.map(mat => {
+    if (mat.name === 'Damp porcelain') return wetTileMaterial();
     const p = mat.pbrMetallicRoughness ?? {};
     const rgba = p.baseColorFactor ?? [1, 1, 1, 1];
     const m = new T.MeshStandardMaterial({
@@ -153,14 +186,15 @@ const obstacles = [
   [0,2.54,-1,.33],[2.56,3.62,-.4,.45],[3.66,4,-.2,.12],
   [3.32,3.91,.85,1.44],[0,1.04,.57,1.78],[.9,2.24,1.23,7.01],
   [0,.74,1.38,7.01],[2.11,6.29,6.31,7.65],
-  [.18,1.92,8.84,9.6],[2.47,4.96,8.8,9.6],[5.01,7.15,8.84,9.6],
+  [.4,1.22,7.37,9.5],[2.47,4.96,8.8,9.6],[5.01,7.15,8.84,9.6],
   [6.55,8.4,9.32,9.6],[6.57,6.83,4.97,5.27],[7,8.4,2.25,6.43],
   [6.37,7.25,2.08,3.89],[6.6,8.4,.96,2.02],[7.63,8.4,7.32,8.58],
-  [5.04,5.64,8.5,9.1],[1.26,1.84,8.29,8.65],[7.88,8.28,8.78,9.18],
+  [5.04,5.64,8.5,9.1],[1.34,1.76,8.34,8.88],[7.88,8.28,8.78,9.18],
+  [1.46,2.52,9.26,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
 ];
 function canWalk(x,z,margin=.2) {
   const y = -z;
-  if (x<.22 || x>8.18 || y<-.96 || y>9.33) return false;
+  if (x<.22 || x>8.18 || y<-.96 || y>9.33 || (x<1.4 && y>7.13)) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.hypot(Math.max(a-x,0,x-b), Math.max(c-y,0,y-d)) < margin);
 }
@@ -177,7 +211,7 @@ function clearPath(from,to) {
 // footprints as the directional controls.
 function walkRoute(start,end) {
   const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.6,6.05],[6.6,6.93],
-    [6.6,8.05],[5.98,8.05],[4,8.05],[2.13,7.95],[1.7,7.6],[.82,7.65],
+    [6.6,8.05],[5.98,8.05],[4,8.05],[2.13,7.95],[1.7,7.6],[2.12,8.7],
     [2.78,1.8],[2.78,.7],[4.4,.68],[4.25,-.77],[5.8,1.9],[6.1,4.5]]
     .map(([x,y]) => pos(x,y,0));
   const queue = [[start]];
@@ -228,7 +262,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const geometry = await model('./Seafood.glb?v=11');
+  const geometry = await model('./Seafood.glb?v=14');
   scene.add(geometry);
   status.textContent = '載入角色…';
   const worker = await model('./Worker.glb');
@@ -309,6 +343,8 @@ async function main() {
   let dirty = true;
   let yaw = 0;
   let pitch = -.31;
+  let cameraDistance = 2.3;
+  let gaze = 0;
   let previous = 0;
   let moving = false;
   const current = () => orders[receipt.length];
@@ -372,6 +408,8 @@ async function main() {
       yaw = Math.atan2(-distance.x, -distance.z);
       actor.rotation.y = yaw + Math.PI;
       pitch = -.31;
+      cameraDistance = 2.3;
+      gaze = yaw;
       updatePrompt();
     } else if (mode === 'station') {
       actor.position.copy(destination());
@@ -551,7 +589,7 @@ async function main() {
     const key = arrows[event.key] ?? event.key.toLowerCase();
     if (mode === 'walk' && ['w','a','s','d','shift'].includes(key)) {
       event.preventDefault();
-      if (!keys.size && stickPointer === null) moveYaw = camera.rotation.y;
+      if (!keys.size && stickPointer === null) moveYaw = yaw;
       route = [];
       keys.add(key);
     } else if (!event.repeat && (key === 'e' || key === ' ' || key === 'enter')) {
@@ -595,7 +633,7 @@ async function main() {
     route = [];
     stickPointer = event.pointerId;
     // Keep the steering axes stable while the camera turns during a gesture.
-    moveYaw = camera.rotation.y;
+    moveYaw = yaw;
     stick.setPointerCapture(stickPointer);
     moveStick(event);
   });
@@ -613,7 +651,7 @@ async function main() {
   gl.addEventListener('pointermove', event => {
     if (!drag || drag[2] !== event.pointerId) return;
     yaw -= (event.clientX-drag[0])*.005;
-    pitch = T.MathUtils.clamp(pitch-(event.clientY-drag[1])*.004, -.78, .08);
+    pitch = T.MathUtils.clamp(pitch-(event.clientY-drag[1])*.004, -.66, .02);
     drag = [event.clientX,event.clientY,event.pointerId];
     dirty = true;
   });
@@ -638,7 +676,7 @@ async function main() {
 
   // Keep the camera above low counters, but out of the taller fittings and walls.
   const tall = [[.16,2.54,-.47,.33],[0,1.04,.57,1.78],[6.57,6.83,4.97,5.27],
-    [6.6,8.4,.96,2.02],[.18,1.92,8.84,9.6],[5.01,7.15,8.84,9.6]];
+    [6.6,8.4,.96,2.02],[.4,1.22,7.37,9.5],[5.01,7.15,8.84,9.6]];
   function clearance(angle, slope) {
     const dx = Math.sin(angle);
     const dz = Math.cos(angle);
@@ -646,7 +684,7 @@ async function main() {
       const x = actor.position.x + dx*distance;
       const z = actor.position.z + dz*distance;
       const height = 1.06 + distance*slope;
-      if (x<.2 || x>8.2 || z< -9.35 || z>1.02 || height>2.47 ||
+      if (x<.17 || x>8.23 || z< -9.21 || z>1.02 || height>2.48 ||
           (height<1.42 && !canWalk(x,z,.06)) ||
           tall.some(([a,b,c,d]) => x>a-.10 && x<b+.10 && -z>c-.10 && -z<d+.10)) {
         return distance-.1;
@@ -656,39 +694,31 @@ async function main() {
   }
 
   function followCamera(dt) {
-    // A drag is a temporary look around. Follow the character again on release,
-    // even when the character is standing still.
-    const turn = actor.rotation.y - Math.PI - yaw;
-    const delta = Math.atan2(Math.sin(turn),Math.cos(turn));
-    const settling = !drag && (Math.abs(delta)>.002 || Math.abs(pitch+.31)>.002);
-    if (!drag) {
-      const response = moving ? 8 : 5;
-      yaw += delta * (1-Math.exp(-response*dt));
-      pitch = T.MathUtils.damp(pitch,-.31,response,dt);
+    // Only actual travel turns the camera. A released stick holds the last view.
+    if (moving && !drag) {
+      const turn = Math.atan2(Math.sin(gaze-yaw),Math.cos(gaze-yaw));
+      yaw += T.MathUtils.clamp(turn*(1-Math.exp(-8*dt)),-3.8*dt,3.8*dt);
+      pitch = T.MathUtils.damp(pitch,-.31,6,dt);
     }
     const slope = Math.tan(-pitch);
-    let angle = yaw;
-    let distance = clearance(angle,slope);
-    if (distance < 1.8) {
-      // Swing around the nearest open side when the usual view is blocked.
-      let best = distance;
-      for (let offset=Math.PI/12; offset<=Math.PI; offset+=Math.PI/12) {
-        for (const side of [-1,1]) {
-          const candidate = yaw+offset*side;
-          const room = clearance(candidate,slope);
-          const score = room - offset*.32;
-          if (score > best) {
-            best = score;
-            distance = room;
-            angle = candidate;
-          }
-        }
+    let room = clearance(yaw,slope);
+    if (room < 1.45 && moving && !drag) {
+      // Follow an open side gradually instead of flipping to the other side of the actor.
+      const left = clearance(yaw+.38,slope);
+      const right = clearance(yaw-.38,slope);
+      if (Math.max(left,right)>room+.25) {
+        yaw += Math.sign(left-right)*Math.min(.38,2.4*dt);
+        room = clearance(yaw,slope);
       }
     }
-    camera.position.set(actor.position.x+Math.sin(angle)*distance,
-      1.06+distance*slope,actor.position.z+Math.cos(angle)*distance);
+    if (moving || drag) {
+      cameraDistance = Math.min(room,T.MathUtils.damp(cameraDistance,2.3,6,dt));
+    }
+    const distance = Math.max(.15,Math.min(room,cameraDistance));
+    const rise = Math.max(distance*slope,1.32*(1-distance/1.85));
+    camera.position.set(actor.position.x+Math.sin(yaw)*distance,
+      1.06+rise,actor.position.z+Math.cos(yaw)*distance);
     camera.lookAt(actor.position.x,1.06,actor.position.z);
-    return settling;
   }
 
   function placeCamera(dt) {
@@ -714,7 +744,8 @@ async function main() {
       camera.setViewOffset(host.clientWidth,host.clientHeight,0,station.offsetHeight*.5,host.clientWidth,host.clientHeight);
     } else if (mode === 'walk') {
       camera.clearViewOffset();
-      settling = followCamera(dt);
+      followCamera(dt);
+      if (cameraDistance < 1.6) fov = 72;
     } else {
       camera.clearViewOffset();
       camera.rotation.set(pitch,yaw,0);
@@ -773,10 +804,12 @@ async function main() {
       route = [];
       return false;
     }
+    const travelled = Math.hypot(actor.position.x-x,actor.position.z-z);
     actor.rotation.y = Math.atan2(actor.position.x-x,actor.position.z-z);
+    gaze = actor.rotation.y-Math.PI;
     walk.weight = 1;
     oppositeStep.weight = 0;
-    mixer.update(Math.hypot(actor.position.x-x,actor.position.z-z)/1.35);
+    mixer.update(travelled/1.35);
     if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
         inside() !== (z < -6.65)) updatePrompt();
     return true;
@@ -787,7 +820,9 @@ async function main() {
     previous = now;
     const stepped = step(dt);
     if (moving && !stepped && mode === 'walk') stand();
-    if (dirty || stepped || moving) {
+    const wasMoving = moving;
+    moving = stepped;
+    if (dirty || stepped || wasMoving) {
       dirty = placeCamera(dt);
       if (parcel.visible) {
         hand.getWorldPosition(parcel.position);
@@ -797,7 +832,6 @@ async function main() {
       }
       renderer.render(scene,camera);
     }
-    moving = stepped;
     requestAnimationFrame(tick);
   }
   new ResizeObserver(() => {
