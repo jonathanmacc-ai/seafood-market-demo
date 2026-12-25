@@ -323,7 +323,6 @@ async function main() {
   const thumb = byId('thumb');
   const input = new T.Vector2();
   let stickPointer = null;
-  let moveYaw = 0;
   let drag = null;
   const station = byId('station');
   const marker = byId('marker');
@@ -459,8 +458,8 @@ async function main() {
     actor.position.copy(pos(4.6,3.2,0));
     mode = null;
     savedView = null;
-    pitch = -.355;
-    yaw = Math.atan2(.3,2.38);
+    pitch = -.43;
+    yaw = 0;
     actor.rotation.y = yaw + Math.PI;
     setMode('walk');
   }
@@ -610,7 +609,6 @@ async function main() {
     const key = arrows[event.key] ?? event.key.toLowerCase();
     if (mode === 'walk' && ['w','a','s','d','shift'].includes(key)) {
       event.preventDefault();
-      if (!keys.size && stickPointer === null) moveYaw = yaw;
       route = [];
       keys.add(key);
     } else if (!event.repeat && (key === 'e' || key === ' ' || key === 'enter')) {
@@ -647,14 +645,15 @@ async function main() {
     input.clampLength(0,radius);
     thumb.style.transform = `translate(${input.x}px,${input.y}px)`;
     const strength = Math.max(0,(input.length()/radius-.12)/.88);
+    // Suppress sideways drift from a thumb a few pixels off the axis.
+    if (Math.abs(input.x)<.16*Math.abs(input.y)) input.x=0;
+    if (Math.abs(input.y)<.16*Math.abs(input.x)) input.y=0;
     input.setLength(strength);
   }
   stick.addEventListener('pointerdown', event => {
     if (mode !== 'walk' || stickPointer !== null) return;
     route = [];
     stickPointer = event.pointerId;
-    // Keep the steering axes stable while the camera turns during a gesture.
-    moveYaw = yaw;
     stick.setPointerCapture(stickPointer);
     moveStick(event);
   });
@@ -696,7 +695,7 @@ async function main() {
   });
 
   // Fixed third-person boom. Only cut foreground scenery, never the worker.
-  // Cut a narrow lane through objects behind the actor, widening at the frame edges.
+  // Always leave the sides of nearby displays intact.
   const boom = 2.68;
   const cut = {value:0};
   const tilt = {value:0};
@@ -722,18 +721,28 @@ async function main() {
                 (cameraPosition.x>8.36 && world.x>8.36) ||
                 (cameraPosition.z< -9.23 && world.z< -9.23) ||
                 (cameraPosition.z>1.79 && world.z>1.79)) discard;
-            float edge=max(0.,abs(vViewPosition.x)-.29);
-            if (front>.16+edge*2.35) discard;
+            // Protect only the projected silhouette. A case running alongside
+            // the player stays intact, even at the bottom of a portrait screen.
+            if (front>.14) {
+              vec2 q=vViewPosition.xy*boomLength/max(.05,vViewPosition.z);
+              float edge=length(vec2(q.x,max(0.,abs(q.y-.12)-.74)));
+              // In the worker aisle, clear the entire ice machine behind the
+              // player rather than peering through a slot in its back panel.
+              if (world.x<.935 && world.z> -1.60 && world.z<0. && cameraPosition.z> -1.6) discard;
+              if (edge<.32+.035*front || (front>1.92 && height>1.32)) discard;
+            }
           }
         }`);
     };
   });
 
   function followCamera(dt) {
-    if (moving && !drag) {
+    // Manual travel is always relative to the visible frame. The camera
+    // tracks position, but only navigated routes steer the view automatically.
+    if (moving && route.length && !drag) {
       const turn = Math.atan2(Math.sin(gaze-yaw),Math.cos(gaze-yaw));
       yaw += T.MathUtils.clamp(turn*(1-Math.exp(-4.2*dt)),-2.25*dt,2.25*dt);
-      pitch = T.MathUtils.damp(pitch,-.355,3.2,dt);
+      pitch = T.MathUtils.damp(pitch,-.43,3.2,dt);
     }
     const distance = boom*Math.cos(pitch);
     camera.position.set(actor.position.x+Math.sin(yaw)*distance,
@@ -812,7 +821,7 @@ async function main() {
     } else {
       const forward = Number(keys.has('w'))-Number(keys.has('s'))-input.y;
       const right = Number(keys.has('d'))-Number(keys.has('a'))+input.x;
-      movement.set(right,0,-forward).applyAxisAngle(T.Object3D.DEFAULT_UP,moveYaw);
+      movement.set(right,0,-forward).applyAxisAngle(T.Object3D.DEFAULT_UP,yaw);
       if (!movement.lengthSq()) return false;
     }
     const length = movement.length();
@@ -825,18 +834,32 @@ async function main() {
     }
     if (canWalk(x+movement.x,z+movement.z)) {
       actor.position.add(movement);
-    } else {
-      if (canWalk(x+movement.x,z)) actor.position.x += movement.x;
-      if (canWalk(actor.position.x,z+movement.z)) actor.position.z += movement.z;
+    } else if (!automatic) {
+      // Advance to contact, then allow intentional glancing movement only.
+      // Head-on collisions must not turn into sideways travel along the case.
+      let lo=0,hi=1;
+      for(let n=0;n<9;n++) {
+        const t=(lo+hi)/2;
+        if (canWalk(x+t*movement.x,z+t*movement.z)) lo=t;
+        else hi=t;
+      }
+      actor.position.addScaledVector(movement,lo);
+      const minSlide=.42*movement.length();
+      for(const axis of ['x','z']) {
+        if (Math.abs(movement[axis])<minSlide) continue;
+        const end=actor.position.clone();
+        end[axis]+=(1-lo)*movement[axis];
+        if (canWalk(end.x,end.z)) actor.position.copy(end);
+      }
     }
-    if (actor.position.x === x && actor.position.z === z) {
+    if (Math.hypot(actor.position.x-x,actor.position.z-z)<.00005) {
       route = [];
       return false;
     }
     const travelled = Math.hypot(actor.position.x-x,actor.position.z-z);
     // Smooth the worker's turn separately from the camera. Sliding along a
     // fixture cannot reverse the camera because of a tiny lateral correction.
-    const facing = Math.atan2(actor.position.x-x,actor.position.z-z);
+    const facing = Math.atan2(movement.x,movement.z);
     const turn = facing - actor.rotation.y;
     actor.rotation.y += T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-8*dt,8*dt);
     gaze = actor.rotation.y-Math.PI;
