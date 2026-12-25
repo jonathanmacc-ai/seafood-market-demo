@@ -193,7 +193,7 @@ async function model(path) {
 const pos = (x, y, z) => new T.Vector3(x, z, -y);
 // Shop metres. Keep both staff aisles continuous around the L-shaped ice bed.
 const obstacles = [
-  [-1.22,2.51,-1,-.46],[3.76,6.14,-1.62,-.79],[6.14,7.22,-1.51,-.69],
+  [-1.22,.04,-1,.30],[.04,5.69,.05,.11],[2.17,4.55,.15,.98],[4.55,5.63,.26,1.08],
   [-1.22,.83,.3,1.57],[-1.22,-.55,1.47,2.2],[-1.22,-.65,2.2,3.45],
   [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,.08,7.36,9.6],
   [.94,2.3,.6,7.08],[2.11,6.29,6.31,7.65],
@@ -205,7 +205,7 @@ const obstacles = [
   [1.46,2.52,9.26,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
   [6.26,6.7,8.68,9.1],
 ];
-const pails = [[7.21,-1.61],[7.21,-.58],[6.855,-.58],[6.32,3.56],[-.58,5.86],
+const pails = [[5.8,.34],[5.62,1.19],[5.265,1.19],[6.32,3.56],[-.58,5.86],
                [8.08,8.98],[8.21,.91],[8.21,1.29]];
 const cartBox = [...parked];
 function canWalk(x,z,margin=.21) {
@@ -213,7 +213,7 @@ function canWalk(x,z,margin=.21) {
 }
 function freeFloor(x,y,margin=.21) {
   if (x< -1 || x>8.18 || y<-.96 || y>9.33) return false;
-  if (x>.94 && x<2.11 && y>7.08 && y<7.64+margin && y-x<5.735+(margin+.12)*Math.SQRT2) return false;
+  if (x>1.06 && x<2.11 && y>7.08 && y<7.64+margin && (y-7)*1.0576-(x-1.06)*.64<margin*Math.hypot(1.0576,.64)) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < margin*margin) &&
     !pails.some(([a,b]) => (x-a)**2+(y-b)**2 < (margin+.16)**2);
@@ -231,8 +231,8 @@ function clearPath(from,to) {
 const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.63,6.02],[6.63,6.93],
   [6.63,8.04],[5.98,8.04],[4,8.04],[1.78,8.14],[1.23,7.71],[.48,7.51],
   [.22,6.92],[.12,5.8],[.12,4.23],[.12,2.15],[1.22,9.03],[2.12,8.7],
-  [2.78,1.8],[2.72,.82],[3.98,1.1],[4.26,.68],[4.25,-.42],[5.8,1.9],[6.1,4.5],
-  [1.16,9.1],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.37,8.92],[6.46,.26],[7.86,.28],[5.92,3.21],[5.94,3.97]]
+  [2.78,1.8],[2.67,1.31],[4.46,1.38],[5.24,1.65],[6.21,-.36],[5.8,1.9],[6.1,4.5],
+  [1.16,9.1],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.37,8.92],[6.22,.32],[7.86,.28],[5.92,3.21],[5.94,3.97]]
   .map(([x,y]) => pos(x,y,0));
 function walkRoute(start,end) {
   if (clearPath(start,end)) return [end];
@@ -295,7 +295,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=27'),model('./Trolley.glb?v=25')]);
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=28'),model('./Trolley.glb?v=25')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
@@ -784,9 +784,9 @@ async function main() {
     ray.setFromCamera(pointer,camera);
     const point = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-1.23),new T.Vector3());
     if (point) {
-      // Map the actual equilateral insert, including the tip over the existing ice.
-      const u=1.9025-point.x,v=-point.z-6.7975, inset=.84-u-v;
-      if(inset>=0 && Math.abs(u-v)<=.84-inset/Math.sqrt(3)) {
+      // Use the exact three edges of the fitted bed, without the adjoining salmon bay.
+      const t=(point.x-1.06)/1.0576, y=-point.z;
+      if(t>=0 && t<=1 && y>=7-.5*t && y<=7+.64*t) {
         selectFish(0,true);
         return;
       }
