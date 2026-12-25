@@ -265,6 +265,13 @@ async function main() {
   camera.rotation.order = 'YXZ';
   const gl = renderer.domElement;
   const keys = new Set();
+  const stick = byId('stick');
+  const thumb = byId('thumb');
+  const input = new T.Vector2();
+  let stickPointer = null;
+  let moveYaw = 0;
+  let followYaw = 0;
+  let drag = null;
   const station = byId('station');
   const marker = byId('marker');
   const action = byId('action');
@@ -339,7 +346,7 @@ async function main() {
 
   function setMode(next) {
     mode = next;
-    keys.clear();
+    stopInput();
     route = [];
     stand();
     const walking = mode === 'walk';
@@ -348,7 +355,7 @@ async function main() {
     byId('controls').hidden = !walking;
     explore.hidden = !walking;
     byId('help').hidden = !walking;
-    document.querySelector('.touch').hidden = !walking;
+    stick.hidden = !walking;
     byId('face').hidden = atStation || mode === 'done';
     byId('face').textContent = mode === 'face' ? '返去行路' : '睇角色';
     byId('summary').hidden = mode !== 'done';
@@ -356,7 +363,6 @@ async function main() {
     target.visible = walking;
     highlight.visible = false;
     marker.hidden = !walking;
-    actor.visible = walking || mode === 'face';
     portions.clear();
     parcel.visible = stage === 'deliver' && mode !== 'done' && mode !== 'face';
     updateTicket();
@@ -365,9 +371,13 @@ async function main() {
       target.position.y = .015;
       const distance = destination().sub(actor.position);
       yaw = Math.atan2(-distance.x, -distance.z);
+      followYaw = yaw;
       actor.rotation.y = yaw + Math.PI;
       pitch = -.31;
       updatePrompt();
+    } else if (mode === 'station') {
+      actor.position.copy(destination());
+      actor.rotation.y = stage === 'pick' ? Math.PI : stage === 'weigh' ? -Math.PI/2 : 0;
     } else if (mode === 'face') {
       yaw = actor.rotation.y;
       pitch = 0;
@@ -513,10 +523,11 @@ async function main() {
     if (mode === 'station') return confirm();
     if (mode !== 'walk') return;
     if (arrived) return openStation();
+    stopInput();
     route = walkRoute(actor.position,destination());
   }
   explore.addEventListener('click', () => {
-    keys.clear();
+    stopInput();
     route = walkRoute(actor.position,inside() ? pos(4.6,3.2,0) : pos(4.1,8.08,0));
   });
   action.addEventListener('click', interact);
@@ -542,6 +553,7 @@ async function main() {
     const key = arrows[event.key] ?? event.key.toLowerCase();
     if (mode === 'walk' && ['w','a','s','d','shift'].includes(key)) {
       event.preventDefault();
+      if (!keys.size && stickPointer === null) moveYaw = camera.rotation.y;
       route = [];
       keys.add(key);
     } else if (!event.repeat && (key === 'e' || key === ' ' || key === 'enter')) {
@@ -556,32 +568,61 @@ async function main() {
     }
   });
   window.addEventListener('keyup', event => keys.delete(arrows[event.key] ?? event.key.toLowerCase()));
-  window.addEventListener('blur', () => { keys.clear(); route = []; });
-  document.querySelectorAll('[data-key]').forEach(button => {
-    button.addEventListener('pointerdown', event => {
-      route = [];
-      button.setPointerCapture(event.pointerId);
-      keys.add(button.dataset.key);
-    });
-    for (const event of ['pointerup','pointercancel','lostpointercapture']) {
-      button.addEventListener(event, () => keys.delete(button.dataset.key));
-    }
+  function releaseStick() {
+    stickPointer = null;
+    input.set(0,0);
+    thumb.style.transform = '';
+  }
+
+  function stopInput() {
+    keys.clear();
+    releaseStick();
+    drag = null;
+  }
+
+  window.addEventListener('blur', () => { stopInput(); route = []; });
+  function moveStick(event) {
+    if (event.pointerId !== stickPointer) return;
+    const rect = stick.getBoundingClientRect();
+    const radius = (rect.width - thumb.offsetWidth)/2;
+    input.set(event.clientX-rect.left-rect.width/2, event.clientY-rect.top-rect.height/2);
+    input.clampLength(0,radius);
+    thumb.style.transform = `translate(${input.x}px,${input.y}px)`;
+    const strength = Math.max(0,(input.length()/radius-.12)/.88);
+    input.setLength(strength);
+  }
+  stick.addEventListener('pointerdown', event => {
+    if (mode !== 'walk' || stickPointer !== null) return;
+    route = [];
+    stickPointer = event.pointerId;
+    // Keep the steering axes stable while the camera turns during a gesture.
+    moveYaw = camera.rotation.y;
+    stick.setPointerCapture(stickPointer);
+    moveStick(event);
   });
-  let drag;
+  stick.addEventListener('pointermove',moveStick);
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+    stick.addEventListener(event, e => {
+      if (e.pointerId === stickPointer) releaseStick();
+    });
+  }
   gl.addEventListener('pointerdown', event => {
-    if (mode !== 'walk' && mode !== 'face') return;
+    if (mode !== 'walk' && mode !== 'face' || drag) return;
     gl.setPointerCapture(event.pointerId);
     drag = [event.clientX,event.clientY,event.pointerId];
   });
   gl.addEventListener('pointermove', event => {
     if (!drag || drag[2] !== event.pointerId) return;
     yaw -= (event.clientX-drag[0])*.005;
-    pitch = T.MathUtils.clamp(pitch-(event.clientY-drag[1])*.004, -.91, .28);
+    followYaw = yaw;
+    pitch = T.MathUtils.clamp(pitch-(event.clientY-drag[1])*.004, -.78, .08);
     drag = [event.clientX,event.clientY,event.pointerId];
     dirty = true;
   });
   for (const event of ['pointerup','pointercancel','lostpointercapture']) {
-    gl.addEventListener(event, () => { drag = null; });
+    gl.addEventListener(event, e => {
+      if (drag?.[2] === e.pointerId) drag = null;
+    });
   }
   gl.addEventListener('click', event => {
     if (mode !== 'station' || stage !== 'pick') return;
@@ -595,37 +636,85 @@ async function main() {
     if (products[index]) selectFish(index);
   });
 
-  function placeCamera() {
+  // Keep the camera above low counters, but out of the taller fittings and walls.
+  const tall = [[.16,2.54,-.47,.33],[0,1.04,.57,1.78],[6.57,6.83,4.97,5.27],
+    [6.6,8.4,.96,2.02],[.18,1.92,8.84,9.6],[5.01,7.15,8.84,9.6]];
+  function clearance(angle, slope) {
+    const dx = Math.sin(angle);
+    const dz = Math.cos(angle);
+    for (let distance=0.1; distance<=2.3; distance+=.1) {
+      const x = actor.position.x + dx*distance;
+      const z = actor.position.z + dz*distance;
+      const height = 1.06 + distance*slope;
+      if (x<.2 || x>8.2 || z< -9.35 || z>1.02 || height>2.47 ||
+          (height<1.42 && !canWalk(x,z,.06)) ||
+          tall.some(([a,b,c,d]) => x>a-.10 && x<b+.10 && -z>c-.10 && -z<d+.10)) {
+        return distance-.1;
+      }
+    }
+    return 2.3;
+  }
+
+  function followCamera(dt) {
+    const turn = Math.atan2(Math.sin(followYaw-yaw),Math.cos(followYaw-yaw));
+    yaw += turn * (1-Math.exp(-8*dt));
+    const slope = Math.tan(-pitch);
+    let angle = yaw;
+    let distance = clearance(angle,slope);
+    if (distance < 1.8) {
+      // Swing around the nearest open side when the usual view is blocked.
+      let best = distance;
+      for (let offset=Math.PI/12; offset<=Math.PI; offset+=Math.PI/12) {
+        for (const side of [-1,1]) {
+          const candidate = yaw+offset*side;
+          const room = clearance(candidate,slope);
+          const score = room - offset*.32;
+          if (score > best) {
+            best = score;
+            distance = room;
+            angle = candidate;
+          }
+        }
+      }
+    }
+    camera.position.set(actor.position.x+Math.sin(angle)*distance,
+      1.06+distance*slope,actor.position.z+Math.cos(angle)*distance);
+    camera.lookAt(actor.position.x,1.06,actor.position.z);
+    return Math.abs(turn)>.002;
+  }
+
+  function placeCamera(dt) {
     const aspect = camera.aspect;
     let fov = 58;
+    let settling = false;
     if (mode === 'done') return;
     if (mode === 'station') {
       if (stage === 'pick') {
-        camera.position.copy(pos(4.195,5.43,2.56));
-        camera.lookAt(pos(4.195,7.02,1.23));
+        camera.position.copy(pos(4.85,4.47,2.54));
+        camera.lookAt(pos(4.195,6.6,1.21));
         fov = 55;
       } else if (stage === 'weigh') {
-        camera.position.copy(pos(2.46,4.58,1.94));
-        camera.lookAt(pos(1.6,4.69,1.45));
-        fov = 48;
+        camera.position.copy(pos(3.46,3.12,2.13));
+        camera.lookAt(pos(2.27,4.69,1.24));
+        fov = 52;
       } else {
         const at = actor.position;
         camera.position.set(at.x,1.52,at.z+1.75);
         camera.lookAt(at.x,1.18,at.z);
-        actor.visible = true;
-        actor.rotation.y = 0;
         fov = 55;
       }
       camera.setViewOffset(host.clientWidth,host.clientHeight,0,station.offsetHeight*.5,host.clientWidth,host.clientHeight);
+    } else if (mode === 'walk') {
+      camera.clearViewOffset();
+      settling = followCamera(dt);
     } else {
       camera.clearViewOffset();
       camera.rotation.set(pitch,yaw,0);
-      const close = mode === 'face';
-      fov = close ? 34 : 58;
+      fov = 34;
       camera.position.copy(actor.position);
-      camera.position.y += close ? 1.54 : 1.06;
+      camera.position.y += 1.54;
       const offset = new T.Vector3(0,0,.05).applyQuaternion(camera.quaternion);
-      for (let i=0; i<(close ? 17 : 45); i++) {
+      for (let i=0; i<17; i++) {
         const next = camera.position.clone().add(offset);
         if (next.y > 2.52 || next.y < .16 || (next.y < 1.5 && !canWalk(next.x,next.z,.09))) break;
         if (next.x < .22 || next.x > 8.18 || next.z < -9.28 || next.z > 1.09) break;
@@ -643,9 +732,9 @@ async function main() {
       marker.style.left = (point.x+1)*50+'%';
       marker.style.top = Math.max(16,(1-point.y)*50)+'%';
     }
+    return settling;
   }
 
-  const direction = new T.Vector3();
   const movement = new T.Vector3();
   function step(dt) {
     if (mode !== 'walk') return false;
@@ -655,24 +744,16 @@ async function main() {
       movement.subVectors(route[0],actor.position);
       if (movement.length() < .001) {
         route.shift();
-        if (!route.length && inside()) {
-          yaw = Math.PI/2;
-          actor.rotation.y = yaw + Math.PI;
-          dirty = true;
-        }
         return false;
       }
-      yaw = Math.atan2(-movement.x,-movement.z);
-      pitch = -.31;
     } else {
-      camera.getWorldDirection(direction);
-      direction.y = 0;
-      direction.normalize();
-      const forward = Number(keys.has('w'))-Number(keys.has('s'));
-      const right = Number(keys.has('d'))-Number(keys.has('a'));
-      movement.set(direction.x*forward-direction.z*right,0,direction.z*forward+direction.x*right);
+      const forward = Number(keys.has('w'))-Number(keys.has('s'))-input.y;
+      const right = Number(keys.has('d'))-Number(keys.has('a'))+input.x;
+      movement.set(right,0,-forward).applyAxisAngle(T.Object3D.DEFAULT_UP,moveYaw);
+      if (!movement.lengthSq()) return false;
     }
-    movement.setLength(automatic ? Math.min(dt*speed,movement.length()) : dt*speed);
+    const length = movement.length();
+    movement.setLength(automatic ? Math.min(dt*speed,length) : dt*speed*Math.min(1,length));
     const {x,z} = actor.position;
     if (canWalk(x+movement.x,z+movement.z)) {
       actor.position.add(movement);
@@ -685,9 +766,13 @@ async function main() {
       return false;
     }
     actor.rotation.y = Math.atan2(actor.position.x-x,actor.position.z-z);
+    if (!drag) {
+      followYaw = actor.rotation.y-Math.PI;
+      pitch = T.MathUtils.damp(pitch,-.31,7,dt);
+    }
     walk.weight = 1;
     oppositeStep.weight = 0;
-    mixer.update(dt*speed/1.35);
+    mixer.update(Math.hypot(actor.position.x-x,actor.position.z-z)/1.35);
     if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
         inside() !== (z < -6.65)) updatePrompt();
     return true;
@@ -699,7 +784,7 @@ async function main() {
     const stepped = step(dt);
     if (moving && !stepped && mode === 'walk') stand();
     if (dirty || stepped || moving) {
-      placeCamera();
+      dirty = placeCamera(dt);
       if (parcel.visible) {
         hand.getWorldPosition(parcel.position);
         parcel.rotation.y = actor.rotation.y;
@@ -707,7 +792,6 @@ async function main() {
         parcel.position.y -= .025;
       }
       renderer.render(scene,camera);
-      dirty = false;
     }
     moving = stepped;
     requestAnimationFrame(tick);
