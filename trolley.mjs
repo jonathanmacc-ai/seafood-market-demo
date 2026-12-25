@@ -82,7 +82,18 @@ export function pushPose(T,worker) {
       gloves.push(mesh);
     }
   });
-  return (amount,handle=false,lift=0)=>{
+  // Keep the right elbow tucked during the ordinary walk. Preserve the
+  // original gait phase and thumb roll, then let the trolley reach override it.
+  function relaxRight(){
+    const {arm,elbow,hand}=arms[1],end=worker.getObjectByName('mixamorig:RightHandMiddle4');
+    const shoulder=point(arm),e=point(elbow),w=point(hand);
+    const upper=e.clone().sub(shoulder),lower=w.clone().sub(e);
+    aim(arm,elbow,-.218-shoulder.x,-.209,upper.z*.87,1);
+    const newElbow=point(elbow);
+    aim(elbow,hand,-.267-newElbow.x,-.227,.047+(lower.z-.047)*.77,1);
+    aim(hand,end,.009,-.18,.024+(lower.z-.047)*.58,.8);
+  }
+  const push=(amount,handle=false,lift=0)=>{
     for (const mesh of gloves) mesh.morphTargetInfluences[0]=handle?amount:0;
     if(!amount)return;
     for (const {arm,elbow,hand,sign,grip} of arms) {
@@ -109,6 +120,8 @@ export function pushPose(T,worker) {
       aim(elbow,hand,-sign*.066,-.125,.19,amount);
     }
   };
+  push.relaxRight=relaxRight;
+  return push;
 }
 
 // Shop coordinates, in metres. Include the handle projecting past the front bars.

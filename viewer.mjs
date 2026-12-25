@@ -1,4 +1,4 @@
-import {replaceCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=25';
+import {replaceCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=27';
 import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=16';
@@ -44,8 +44,8 @@ function wetTileMaterial() {
         float reflection = panel(p,vec2(1.8,-8.4)) + panel(p,vec2(4.8,-8.4))
           + panel(p,vec2(7.2,-8.4)) + panel(p,vec2(4.8,-2.4)) + panel(p,vec2(7.2,-3.6));
         float pink = (1.-smoothstep(.06,.42,abs(p.y+6.69))) * (1.-smoothstep(2.,2.5,abs(p.x-4.36)));
-        vec3 colour = vec3(.057,.062,.058) + reflection*vec3(1.,.94,.76) + pink*vec3(.8,.07,.13);
-        gl_FragColor = vec4(colour,.27+.24*reflection+.16*pink);
+        vec3 colour = vec3(.057,.062,.058) + reflection*vec3(.27,.25,.21) + pink*vec3(.22,.032,.055);
+        gl_FragColor = vec4(colour,.115+.075*reflection+.045*pink);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -125,6 +125,13 @@ async function model(path) {
       emissiveIntensity: mat.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1,
       envMapIntensity: .60,
     });
+    if(mat.name==='Speckled ceramic'){
+      m.normalMap=textures[mat.normalTexture.index];
+      m.normalMap.colorSpace=T.NoColorSpace;
+      m.normalScale.set(.78,.78);
+      m.envMapIntensity=.11;
+    }
+    if(mat.name==='Wood effect porcelain')m.envMapIntensity=.22;
     m.name = mat.name ?? '';
     return m;
   });
@@ -186,7 +193,7 @@ async function model(path) {
 const pos = (x, y, z) => new T.Vector3(x, z, -y);
 // Shop metres. Keep both staff aisles continuous around the L-shaped ice bed.
 const obstacles = [
-  [-1.22,2.54,-1,.33],[2.55,3.62,-.38,.43],
+  [-1.22,2.51,-1,-.46],[3.76,6.14,-1.62,-.79],[6.14,7.22,-1.51,-.69],
   [-1.22,.83,.3,1.57],[-1.22,-.55,1.47,2.2],[-1.22,-.65,2.2,3.45],
   [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,.08,7.36,9.6],
   [.94,2.3,.6,7.08],[2.11,6.29,6.31,7.65],
@@ -198,7 +205,7 @@ const obstacles = [
   [1.46,2.52,9.26,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
   [6.26,6.7,8.68,9.1],
 ];
-const pails = [[3.61,-.485],[3.61,.545],[3.255,.545],[6.32,3.56],[-.58,5.86],
+const pails = [[7.21,-1.61],[7.21,-.58],[6.855,-.58],[6.32,3.56],[-.58,5.86],
                [8.08,8.98],[8.21,.91],[8.21,1.29]];
 const cartBox = [...parked];
 function canWalk(x,z,margin=.21) {
@@ -206,7 +213,7 @@ function canWalk(x,z,margin=.21) {
 }
 function freeFloor(x,y,margin=.21) {
   if (x< -1 || x>8.18 || y<-.96 || y>9.33) return false;
-  if (x>2.16 && y<6.44 && x-2.16+6.44-y < .84+margin*Math.SQRT2) return false;
+  if (x>.94 && x<2.11 && y>7.08 && y<7.64+margin && y-x<5.735+(margin+.12)*Math.SQRT2) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < margin*margin) &&
     !pails.some(([a,b]) => (x-a)**2+(y-b)**2 < (margin+.16)**2);
@@ -222,10 +229,10 @@ function clearPath(from,to) {
 }
 
 const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.63,6.02],[6.63,6.93],
-  [6.63,8.04],[5.98,8.04],[4,8.04],[1.78,8.04],[1.78,7.51],[.48,7.51],
+  [6.63,8.04],[5.98,8.04],[4,8.04],[1.78,8.14],[1.23,7.71],[.48,7.51],
   [.22,6.92],[.12,5.8],[.12,4.23],[.12,2.15],[1.22,9.03],[2.12,8.7],
-  [2.78,1.8],[2.72,.82],[3.98,1.1],[4.26,.68],[4.25,-.77],[5.8,1.9],[6.1,4.5],
-  [1.16,9.1],[3.28,-.91],[3.9,-.91],[7.36,7.04],[7.37,8.92],[6.46,.26],[7.86,.28],[5.92,3.21],[5.94,3.97]]
+  [2.78,1.8],[2.72,.82],[3.98,1.1],[4.26,.68],[4.25,-.42],[5.8,1.9],[6.1,4.5],
+  [1.16,9.1],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.37,8.92],[6.46,.26],[7.86,.28],[5.92,3.21],[5.94,3.97]]
   .map(([x,y]) => pos(x,y,0));
 function walkRoute(start,end) {
   if (clearPath(start,end)) return [end];
@@ -288,7 +295,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=22'),model('./Trolley.glb?v=25')]);
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=27'),model('./Trolley.glb?v=25')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
@@ -312,7 +319,7 @@ async function main() {
     walk.time = .04;
     oppositeStep.time = walk.time + clip.duration / 2;
     walk.weight = oppositeStep.weight = .5;
-    mixer.update(0);
+    mixer.update(0);posePush.relaxRight();
   };
   stand();
   const actor = new T.Group();
@@ -778,7 +785,7 @@ async function main() {
     const point = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-1.23),new T.Vector3());
     if (point) {
       // Map the actual equilateral insert, including the tip over the existing ice.
-      const u=point.x-2.16,v=6.44+point.z, inset=.84-u-v;
+      const u=1.9025-point.x,v=-point.z-6.7975, inset=.84-u-v;
       if(inset>=0 && Math.abs(u-v)<=.84-inset/Math.sqrt(3)) {
         selectFish(0,true);
         return;
@@ -958,7 +965,7 @@ async function main() {
       oppositeStep.time=(walk.time+clip.duration/2)%clip.duration;
       walk.weight=.5+.5*stride;
       oppositeStep.weight=1-walk.weight;
-      mixer.update(0);
+      mixer.update(0);posePush.relaxRight();
       pushBlend=T.MathUtils.clamp(pushBlend+(pushing ? 9 : -9)*dt,0,1);
       posePush(pushBlend,gripping);
     }
