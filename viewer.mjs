@@ -270,7 +270,6 @@ async function main() {
   const input = new T.Vector2();
   let stickPointer = null;
   let moveYaw = 0;
-  let followYaw = 0;
   let drag = null;
   const station = byId('station');
   const marker = byId('marker');
@@ -371,7 +370,6 @@ async function main() {
       target.position.y = .015;
       const distance = destination().sub(actor.position);
       yaw = Math.atan2(-distance.x, -distance.z);
-      followYaw = yaw;
       actor.rotation.y = yaw + Math.PI;
       pitch = -.31;
       updatePrompt();
@@ -578,6 +576,7 @@ async function main() {
     keys.clear();
     releaseStick();
     drag = null;
+    dirty = true;
   }
 
   window.addEventListener('blur', () => { stopInput(); route = []; });
@@ -607,21 +606,22 @@ async function main() {
     });
   }
   gl.addEventListener('pointerdown', event => {
-    if (mode !== 'walk' && mode !== 'face' || drag) return;
+    if ((mode !== 'walk' && mode !== 'face') || drag) return;
     gl.setPointerCapture(event.pointerId);
     drag = [event.clientX,event.clientY,event.pointerId];
   });
   gl.addEventListener('pointermove', event => {
     if (!drag || drag[2] !== event.pointerId) return;
     yaw -= (event.clientX-drag[0])*.005;
-    followYaw = yaw;
     pitch = T.MathUtils.clamp(pitch-(event.clientY-drag[1])*.004, -.78, .08);
     drag = [event.clientX,event.clientY,event.pointerId];
     dirty = true;
   });
   for (const event of ['pointerup','pointercancel','lostpointercapture']) {
     gl.addEventListener(event, e => {
-      if (drag?.[2] === e.pointerId) drag = null;
+      if (drag?.[2] !== e.pointerId) return;
+      drag = null;
+      dirty = true;
     });
   }
   gl.addEventListener('click', event => {
@@ -656,8 +656,16 @@ async function main() {
   }
 
   function followCamera(dt) {
-    const turn = Math.atan2(Math.sin(followYaw-yaw),Math.cos(followYaw-yaw));
-    yaw += turn * (1-Math.exp(-8*dt));
+    // A drag is a temporary look around. Follow the character again on release,
+    // even when the character is standing still.
+    const turn = actor.rotation.y - Math.PI - yaw;
+    const delta = Math.atan2(Math.sin(turn),Math.cos(turn));
+    const settling = !drag && (Math.abs(delta)>.002 || Math.abs(pitch+.31)>.002);
+    if (!drag) {
+      const response = moving ? 8 : 5;
+      yaw += delta * (1-Math.exp(-response*dt));
+      pitch = T.MathUtils.damp(pitch,-.31,response,dt);
+    }
     const slope = Math.tan(-pitch);
     let angle = yaw;
     let distance = clearance(angle,slope);
@@ -680,7 +688,7 @@ async function main() {
     camera.position.set(actor.position.x+Math.sin(angle)*distance,
       1.06+distance*slope,actor.position.z+Math.cos(angle)*distance);
     camera.lookAt(actor.position.x,1.06,actor.position.z);
-    return Math.abs(turn)>.002;
+    return settling;
   }
 
   function placeCamera(dt) {
@@ -766,10 +774,6 @@ async function main() {
       return false;
     }
     actor.rotation.y = Math.atan2(actor.position.x-x,actor.position.z-z);
-    if (!drag) {
-      followYaw = actor.rotation.y-Math.PI;
-      pitch = T.MathUtils.damp(pitch,-.31,7,dt);
-    }
     walk.weight = 1;
     oppositeStep.weight = 0;
     mixer.update(Math.hypot(actor.position.x-x,actor.position.z-z)/1.35);
