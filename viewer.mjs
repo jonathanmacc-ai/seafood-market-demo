@@ -10,7 +10,7 @@ const products = [
   ['Tilapia 魚柳', 200, 14.8],
 ].map(([name, grams, price]) => ({name, grams, price}));
 const stations = {
-  pick: {name:'短冰檯', action:'揀魚', at:[4.45,6.18], sign:[4.45,7.15,2.03]},
+  pick: {name:'短冰檯', action:'揀魚', at:[4.3,5.58], sign:[4.3,6.55,2.03]},
   weigh: {name:'電子磅', action:'磅重', at:[2.88,4.69], sign:[1.88,4.69,2.02]},
   deliver: {name:'交貨位', action:'交貨', at:[4.6,1.75], sign:[4.6,1.1,1.98]},
 };
@@ -148,18 +148,50 @@ async function model(path) {
 }
 
 const pos = (x, y, z) => new T.Vector3(x, z, -y);
+// Footprints in shop coordinates. The two aisles meet at the end of the ice bed.
 const obstacles = [
-  [0,2.3,0,.81],[.9,2.24,.8,7.1],[2.12,6.55,6.93,8.25],
-  [0,1.04,.8,1.34],[0,.58,1.38,3.5],[0,.57,5.44,6.09],
+  [0,2.54,-1,.33],[2.56,3.62,-.4,.45],[3.66,4,-.2,.12],
+  [3.32,3.91,.85,1.44],[0,1.04,.57,1.78],[.9,2.24,1.23,7.01],
+  [0,.74,1.38,7.01],[2.11,6.29,6.31,7.65],
   [.18,1.92,8.84,9.6],[2.47,4.96,8.8,9.6],[5.01,7.15,8.84,9.6],
-  [6.27,8.4,8.7,9.6],[6.35,6.67,4.95,5.29],[7.01,8.4,2.69,6.77],
-  [6.37,7.25,2.08,3.89],[6.6,8.14,.96,2.02],[6.54,7.1,7.02,8.13],
-  [0,2.13,-.88,-.06],[5.34,5.93,8.2,8.8],[1.26,1.84,8.29,8.65],
+  [6.55,8.4,9.32,9.6],[6.57,6.83,4.97,5.27],[7,8.4,2.25,6.43],
+  [6.37,7.25,2.08,3.89],[6.6,8.4,.96,2.02],[7.63,8.4,7.32,8.58],
+  [5.04,5.64,8.5,9.1],[1.26,1.84,8.29,8.65],[7.88,8.28,8.78,9.18],
 ];
-function canWalk(x,z,margin=.09) {
+function canWalk(x,z,margin=.2) {
   const y = -z;
-  if (x<.16 || x>8.22 || y<-.96 || y>9.33) return false;
-  return !obstacles.some(([a,b,c,d]) => x>a-margin && x<b+margin && y>c-margin && y<d+margin);
+  if (x<.22 || x>8.18 || y<-.96 || y>9.33) return false;
+  return !obstacles.some(([a,b,c,d]) =>
+    Math.hypot(Math.max(a-x,0,x-b), Math.max(c-y,0,y-d)) < margin);
+}
+
+function clearPath(from,to) {
+  const steps = Math.ceil(from.distanceTo(to)/.05);
+  for (let i=1; i<=steps; i++) {
+    if (!canWalk(T.MathUtils.lerp(from.x,to.x,i/steps),T.MathUtils.lerp(from.z,to.z,i/steps))) return false;
+  }
+  return true;
+}
+
+// Find a route via the open corners of the aisle, checking each leg against the same
+// footprints as the directional controls.
+function walkRoute(start,end) {
+  const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.6,6.05],[6.6,6.93],
+    [6.6,8.05],[5.98,8.05],[4,8.05],[2.13,7.95],[1.7,7.6],[.82,7.65],
+    [2.78,1.8],[2.78,.7],[4.4,.68],[4.25,-.77],[5.8,1.9],[6.1,4.5]]
+    .map(([x,y]) => pos(x,y,0));
+  const queue = [[start]];
+  const visited = new Set();
+  for (const path of queue) {
+    const last = path[path.length-1];
+    if (clearPath(last,end)) return [...path.slice(1),end];
+    for (const corner of corners) {
+      if (visited.has(corner) || !clearPath(last,corner)) continue;
+      visited.add(corner);
+      queue.push([...path,corner]);
+    }
+  }
+  return [];
 }
 
 async function main() {
@@ -185,10 +217,10 @@ async function main() {
   pmrem.dispose();
   const points = [
     [1.54,2.5,2.51,'#e2edff',18],[1.54,5.44,2.55,'#c3d7ff',17],
-    [2.83,7.16,2.32,'#ff1959',24],[4.65,7.2,2.27,'#ff1551',28],
-    [6,7.2,2.32,'#ff1543',18],[3.91,8.46,2.67,'#ffe5ad',22],
+    [2.83,6.56,2.32,'#ff1959',24],[4.65,6.6,2.27,'#ff1551',28],
+    [6,6.6,2.32,'#ff1543',18],[3.91,8.46,2.67,'#ffe5ad',22],
     [7.61,4.58,2.48,'#ffdd9c',14],[5.2,1.12,2.58,'#e5f2ff',28],
-    [4,6.71,.63,'#aedcff',1.5],
+    [4,6.11,.63,'#aedcff',1.5],
   ];
   for (const [x,y,z,c,power] of points) {
     const l = new T.PointLight(c,power*.62,7,2);
@@ -196,7 +228,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const geometry = await model('./Seafood.glb');
+  const geometry = await model('./Seafood.glb?v=11');
   scene.add(geometry);
   status.textContent = '載入角色…';
   const worker = await model('./Worker.glb');
@@ -278,6 +310,8 @@ async function main() {
   const bill = () => Math.round(grams() * selected.price / 10) / 100;
   const total = () => receipt.reduce((sum, entry) => sum + entry.price, 0);
   const destination = () => pos(...stations[stage].at, 0);
+  const explore = byId('explore');
+  const inside = () => actor.position.z < -6.65;
 
   function updateTicket() {
     byId('count').textContent = receipt.length + ' / ' + orders.length + ' 單';
@@ -294,6 +328,7 @@ async function main() {
 
   function updatePrompt() {
     const next = stations[stage];
+    explore.textContent = inside() ? '返出嚟' : '入工作區';
     arrived = actor.position.distanceTo(destination()) < .95;
     marker.textContent = next.name;
     const label = arrived ? next.action : '行去' + next.name;
@@ -311,6 +346,7 @@ async function main() {
     const atStation = mode === 'station';
     station.hidden = !atStation;
     byId('controls').hidden = !walking;
+    explore.hidden = !walking;
     byId('help').hidden = !walking;
     document.querySelector('.touch').hidden = !walking;
     byId('face').hidden = atStation || mode === 'done';
@@ -477,13 +513,12 @@ async function main() {
     if (mode === 'station') return confirm();
     if (mode !== 'walk') return;
     if (arrived) return openStation();
-    // Take the centre aisle when approaching a station from behind a counter.
-    route = [];
-    if (actor.position.x < 2.5 || actor.position.x > 6.05 || actor.position.z < -6.68) {
-      route.push(pos(4.55, 4.69, 0));
-    }
-    route.push(destination());
+    route = walkRoute(actor.position,destination());
   }
+  explore.addEventListener('click', () => {
+    keys.clear();
+    route = walkRoute(actor.position,inside() ? pos(4.6,3.2,0) : pos(4.1,8.08,0));
+  });
   action.addEventListener('click', interact);
   marker.addEventListener('click', interact);
   byId('confirm').addEventListener('click', confirm);
@@ -555,8 +590,8 @@ async function main() {
     const ray = new T.Raycaster();
     ray.setFromCamera(pointer,camera);
     const point = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-1.23),new T.Vector3());
-    if (!point || point.z > -7.1 || point.z < -8.1) return;
-    const index = Math.floor((point.x-2.21)/.422);
+    if (!point || point.z > -6.5 || point.z < -7.5) return;
+    const index = Math.floor((point.x-2.212)/.397);
     if (products[index]) selectFish(index);
   });
 
@@ -566,8 +601,8 @@ async function main() {
     if (mode === 'done') return;
     if (mode === 'station') {
       if (stage === 'pick') {
-        camera.position.copy(pos(4.32,5.68,2.78));
-        camera.lookAt(pos(4.32,7.62,1.23));
+        camera.position.copy(pos(4.195,5.43,2.56));
+        camera.lookAt(pos(4.195,7.02,1.23));
         fov = 55;
       } else if (stage === 'weigh') {
         camera.position.copy(pos(2.46,4.58,1.94));
@@ -592,7 +627,7 @@ async function main() {
       const offset = new T.Vector3(0,0,.05).applyQuaternion(camera.quaternion);
       for (let i=0; i<(close ? 17 : 45); i++) {
         const next = camera.position.clone().add(offset);
-        if (next.y > 2.52 || next.y < .16 || (next.y < 1.5 && !canWalk(next.x,next.z))) break;
+        if (next.y > 2.52 || next.y < .16 || (next.y < 1.5 && !canWalk(next.x,next.z,.09))) break;
         if (next.x < .22 || next.x > 8.18 || next.z < -9.28 || next.z > 1.09) break;
         camera.position.copy(next);
       }
@@ -618,8 +653,13 @@ async function main() {
     const speed = automatic ? 2.6 : keys.has('shift') ? 2.4 : 1.65;
     if (automatic) {
       movement.subVectors(route[0],actor.position);
-      if (movement.length() < .08) {
+      if (movement.length() < .001) {
         route.shift();
+        if (!route.length && inside()) {
+          yaw = Math.PI/2;
+          actor.rotation.y = yaw + Math.PI;
+          dirty = true;
+        }
         return false;
       }
       yaw = Math.atan2(-movement.x,-movement.z);
@@ -632,10 +672,14 @@ async function main() {
       const right = Number(keys.has('d'))-Number(keys.has('a'));
       movement.set(direction.x*forward-direction.z*right,0,direction.z*forward+direction.x*right);
     }
-    movement.normalize().multiplyScalar(dt*speed);
+    movement.setLength(automatic ? Math.min(dt*speed,movement.length()) : dt*speed);
     const {x,z} = actor.position;
-    if (canWalk(x+movement.x,z,.25)) actor.position.x += movement.x;
-    if (canWalk(actor.position.x,z+movement.z,.25)) actor.position.z += movement.z;
+    if (canWalk(x+movement.x,z+movement.z)) {
+      actor.position.add(movement);
+    } else {
+      if (canWalk(x+movement.x,z)) actor.position.x += movement.x;
+      if (canWalk(actor.position.x,z+movement.z)) actor.position.z += movement.z;
+    }
     if (actor.position.x === x && actor.position.z === z) {
       route = [];
       return false;
@@ -644,7 +688,8 @@ async function main() {
     walk.weight = 1;
     oppositeStep.weight = 0;
     mixer.update(dt*speed/1.35);
-    if (arrived !== (actor.position.distanceTo(destination()) < .95)) updatePrompt();
+    if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
+        inside() !== (z < -6.65)) updatePrompt();
     return true;
   }
 
