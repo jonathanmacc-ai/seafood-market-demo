@@ -126,7 +126,7 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
   <a id="download" hidden>下載影片 ↓</a>
   <form id="switcher">
     <label for="code">切換角色</label>
-    <div><input id="code" inputmode="numeric" maxlength="3" placeholder="輸入三位碼" autocomplete="off" required><button id="applyCode" class="primary">切換</button></div>
+    <div><input id="code" inputmode="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="輸入角色碼" autocomplete="off" required><button id="applyCode" class="primary">切換</button></div>
   </form>
   <small id="phoneNote" role="status">錄影只會儲存喺呢部裝置。</small>
 </dialog>
@@ -160,6 +160,6 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=30b"></script>
+<script type="module" src="./viewer.mjs?v=31"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import {rig} from './rig.mjs?v=30';
-import {setupPhone} from './phone.mjs?v=30';
+import {setupPhone} from './phone.mjs?v=31';
 import {cutaway} from './walls.mjs?v=30';
 import {Follow} from './follow.mjs?v=30';
 import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=30';
