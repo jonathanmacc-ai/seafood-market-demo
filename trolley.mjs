@@ -120,6 +120,13 @@ export function pushPose(T,worker) {
       aim(elbow,hand,-sign*.066,-.125,.19,amount);
     }
   };
+  push.phone=()=>{
+    const {arm,elbow,hand}=arms[0];
+    aim(arm,elbow,.035,-.24,.105,1);
+    aim(elbow,hand,-.12,.17,.21,1);
+    aim(hand,worker.getObjectByName('mixamorig:LeftHandMiddle4'),-.04,.1,.034,1);
+    return point(hand);
+  };
   push.relaxRight=relaxRight;
   return push;
 }
@@ -142,7 +149,7 @@ export function overlaps(q,x,y,r){
 export function cartFits(q,fixtures,pails){
   const c=Math.cos(q.a),s=Math.sin(q.a),C=Math.abs(c),S=Math.abs(s);
   const w=.26*C+.56*S,h=.56*C+.26*S;
-  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -1.17||q.y+h>9.54)return false;
+  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -1.17||q.y+h>10.87)return false;
   // Four separating axes. Do not use the enclosing AABB as a wall on a turn.
   for(const [l,r,b,t] of fixtures){
     if(q.x+w<=l||q.x-w>=r||q.y+h<=b||q.y-h>=t)continue;

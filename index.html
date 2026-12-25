@@ -92,6 +92,24 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
  #station{padding:7px 10px}#station h2{display:none}#fish{margin-bottom:3px;gap:4px}#fish button{font-size:12px;padding:4px}#fish span{display:none}
  #notice{margin:4px 0}#summary article{padding:10px}#summary h2{font-size:21px}#summary ul{margin:7px 0}#summary li{padding:4px}
 }
+#mobile{width:min(300px,94vw);max-height:95dvh;overflow:auto;border:5px solid #061719;border-radius:30px;padding:17px 18px 22px;background:linear-gradient(150deg,#204447,#081f21);color:var(--cream);box-shadow:0 0 0 1px #859c98,0 14px 48px #0006}
+#mobile::backdrop{background:#02141560}
+#mobile::before{content:"";position:absolute;top:13px;left:41%;width:18%;height:5px;border-radius:4px;background:#031719}
+#mobile .top,#switcher div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#phoneTitle{font-size:21px}
+#dismiss{border:0;background:#ffffff12;border-radius:50%;width:36px;height:36px;padding:0;font-size:25px;line-height:1}
+#record{width:100%;padding:14px 0;background:#102629;margin:18px 0 10px}
+#record i{display:inline-block;width:13px;height:13px;border-radius:50%;background:#ff594d;margin-right:12px;box-shadow:0 0 0 2px #102629,0 0 0 3px #ffeae4}
+#clip{display:block;width:100%;max-height:29dvh;border-radius:8px;background:black}
+#download{display:block;color:#ffd489;text-align:center;font-weight:700;padding:8px}
+#switcher{border-top:1px solid #ffffff28;margin-top:12px;padding-top:16px}
+#switcher label{display:block;font-weight:bold;margin-bottom:10px}
+#code{font:inherit;min-width:0;width:0;flex:1;padding:10px;border-radius:7px;background:#061d20;border:1px solid #587875;font-size:16px;letter-spacing:2px}
+#phoneNote{display:block;color:#c0d7cf;margin-top:15px}
+#stop{position:absolute;right:12px;top:12px;background:#a21c25;border-color:#ff8880;font-variant-numeric:tabular-nums;z-index:4}
+@media(min-width:760px){#mobile{margin:auto 6vw auto auto}}
+@media(max-height:400px){#record{padding:8px 0;margin:8px 0}#switcher{margin-top:4px;padding-top:7px}}
+@media(max-width:880px){header{flex-wrap:wrap;gap:8px}nav button{padding:7px 8px}}
 </style>
 </head>
 <body>
@@ -99,9 +117,21 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
   <h1>魚部<span>開檔</span></h1>
   <div id="progress"><span id="count">0 / 3 單</span><span id="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   <div id="sales">營業額<b>$0.00</b></div>
-  <nav><button id="sound" aria-pressed="true" aria-label="環境聲">聲音開</button><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button></nav>
+  <nav><button id="phone" title="手機 (P)" hidden>手機</button><button id="sound" aria-pressed="true" aria-label="環境聲">聲音開</button><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button></nav>
 </header>
+<dialog id="mobile" aria-labelledby="phoneTitle">
+  <div class="top"><b id="phoneTitle">手機</b><button id="dismiss" aria-label="收起手機">×</button></div>
+  <button id="record"><i></i>錄低第三身畫面</button>
+  <video id="clip" controls playsinline hidden></video>
+  <a id="download" hidden>下載影片 ↓</a>
+  <form id="switcher">
+    <label for="code">切換角色</label>
+    <div><input id="code" inputmode="numeric" maxlength="3" placeholder="輸入三位碼" autocomplete="off" required><button id="applyCode" class="primary">切換</button></div>
+  </form>
+  <small id="phoneNote" role="status">錄影只會儲存喺呢部裝置。</small>
+</dialog>
 <main>
+  <button id="stop" hidden></button>
   <div id="status" role="status">準備開檔…</div>
   <section id="ticket">
     <small><span id="customer"></span><span id="number"></span></small>
@@ -114,7 +144,7 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
     <div id="hint" role="status"></div>
     <button id="action" class="primary"></button>
   </div>
-  <div id="help">WASD 行路 · 滑鼠轉鏡頭 · Option / Alt + 滾輪縮放 · E 互動 · Esc 游標</div>
+  <div id="help">WASD 行路 · 滑鼠轉鏡頭 · Option / Alt + 滾輪縮放 · E 互動 · P 手機 · Esc 暫停轉鏡</div>
   <div id="stick" role="group" aria-label="移動搖桿"><div id="thumb"></div></div>
   <section id="station" hidden>
     <h2 id="stationTitle"></h2>
@@ -130,6 +160,6 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=29"></script>
+<script type="module" src="./viewer.mjs?v=30"></script>
 </body>
 </html>

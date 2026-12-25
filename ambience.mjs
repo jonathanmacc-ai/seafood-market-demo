@@ -98,5 +98,11 @@ export function ambience(position,button) {
     if (document.hidden) context.suspend().catch(() => {});
     else activate();
   });
+  let tap;
+  update.capture=()=>{
+    if(!enabled||!context?.createMediaStreamDestination)return;
+    if(!tap){tap=context.createMediaStreamDestination();master.connect(tap);}
+    return tap.stream.getAudioTracks()[0]?.clone();
+  };
   return update;
 }

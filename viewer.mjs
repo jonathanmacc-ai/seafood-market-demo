@@ -1,7 +1,11 @@
-import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer, pushPose} from './trolley.mjs?v=29';
+import {rig} from './rig.mjs?v=30';
+import {setupPhone} from './phone.mjs?v=30';
+import {cutaway} from './walls.mjs?v=30';
+import {Follow} from './follow.mjs?v=30';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=30';
 import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
-import { ambience } from './ambience.mjs?v=16';
+import { ambience } from './ambience.mjs?v=30';
 
 const host = document.querySelector('main');
 const status = document.querySelector('#status');
@@ -181,7 +185,7 @@ async function model(path) {
       const {input, output} = clip.samplers[sampler];
       const rotation = target.path === 'rotation';
       const Track = rotation ? T.QuaternionKeyframeTrack : T.VectorKeyframeTrack;
-      const property = rotation ? 'quaternion' : 'position';
+      const property = rotation ? 'quaternion' : target.path==='scale'?'scale':'position';
       return new Track(nodes[target.node].uuid + '.' + property,
         attribute(json, binary, input).array, attribute(json, binary, output).array);
     });
@@ -195,15 +199,15 @@ const pos = (x, y, z) => new T.Vector3(x, z, -y);
 const obstacles = [
   [-1.22,.04,-1,.30],[.04,5.69,.05,.11],[2.17,4.55,.15,.98],[4.55,5.63,.26,1.08],
   [-1.22,.83,.3,1.57],[-1.22,-.55,1.47,2.2],[-1.22,-.65,2.2,3.45],
-  [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,.08,7.36,9.6],
+  [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,-.80,6.09,6.23],[-1.22,-.54,6.23,7.32],[-1.22,.08,7.36,9.6],
   [.94,2.3,.6,7.08],[2.11,6.29,6.31,7.65],
   [.82,.95,1.62,1.78],[.82,.95,4.82,4.98],[.82,.95,6.02,6.18],
   [.41,.83,8.34,8.88],[2.47,4.96,8.8,9.6],[5.01,7.15,8.84,9.6],
-  [6.55,8.4,9.32,9.6],[6.55,6.85,4.95,5.29],[7,8.4,1.94,6.43],
+  [4.99,8.4,10.87,11.2],[6.55,6.85,4.95,5.29],[7,8.4,1.94,6.43],
   [6.44,7.26,2.1,3.89],[6.62,8.02,.96,1.96],[6.92,7.28,.4,.75],
-  [5.04,5.64,8.5,9.1],
+  [-1.3,4.99,9.56,11.2],[5.04,5.64,8.5,9.1],
   [1.46,2.52,9.26,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
-  [6.26,6.7,8.68,9.1],
+  [7.19,7.65,9.56,10.0],
 ];
 const pails = [[5.8,.34],[5.62,1.19],[5.265,1.19],[6.32,3.56],[-.58,5.86],
                [8.08,8.98],[8.21,.91],[8.21,1.29]];
@@ -212,7 +216,7 @@ function canWalk(x,z,margin=.21) {
   return freeFloor(x,-z,margin) && !overlaps(cartBox,x,-z,margin);
 }
 function freeFloor(x,y,margin=.21) {
-  if (x< -1 || x>8.18 || y<-.96 || y>9.33) return false;
+  if (x< -1 || x>8.18 || y<-.96 || y>10.66) return false;
   if (x>1.06 && x<2.11 && y>7.08 && y<7.64+margin && (y-7)*1.0576-(x-1.06)*.64<margin*Math.hypot(1.0576,.64)) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < margin*margin) &&
@@ -232,7 +236,7 @@ const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.63,6.02],[6.63,6.93],
   [6.63,8.04],[5.98,8.04],[4,8.04],[1.78,8.14],[1.23,7.71],[.48,7.51],
   [.22,6.92],[.12,5.8],[.12,4.23],[.12,2.15],[1.22,9.03],[2.12,8.7],
   [2.78,1.8],[2.67,1.31],[4.46,1.38],[5.24,1.65],[6.21,-.36],[5.8,1.9],[6.1,4.5],
-  [1.16,9.1],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.37,8.92],[6.22,.32],[7.86,.28],[5.92,3.21],[5.94,3.97]]
+  [1.16,9.1],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.39,8.94],[6.22,.32],[7.86,.28],[7.69,9.11],[7.88,9.34],[8.01,9.54],[7.99,10.13],[5.92,3.21],[5.94,3.97]]
   .map(([x,y]) => pos(x,y,0));
 function walkRoute(start,end) {
   if (clearPath(start,end)) return [end];
@@ -297,7 +301,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=28'),model('./Trolley.glb?v=25')]);
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=30'),model('./Trolley.glb?v=25')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
@@ -305,27 +309,12 @@ async function main() {
   const cart = replaceCart(T,geometry,scan);
   const drawCart=cartRenderer(T,cart);
   scene.add(geometry,live,cart);
+  const updateWalls=cutaway(geometry);
   status.textContent = '載入角色…';
-  const worker = await model('./Worker.glb');
-  const height = new T.Box3().setFromObject(worker, true).getSize(new T.Vector3()).y;
-  worker.scale.setScalar(1.70 / height);
-  const posePush = pushPose(T,worker);
-  let pushing=false, gripping=false, pushBlend=0;
-  const mixer = new T.AnimationMixer(worker);
-  const clip = worker.animations.find(clip => clip.name === 'Walking');
-  const walk = mixer.clipAction(clip).play();
-  walk.paused = true;
-  const oppositeStep = mixer.clipAction(clip.clone()).play();
-  oppositeStep.paused = true;
-  const stand = () => {
-    // Blend opposite steps to keep both boots on the ground when stationary.
-    walk.time = .04;
-    oppositeStep.time = walk.time + clip.duration / 2;
-    walk.weight = oppositeStep.weight = .5;
-    mixer.update(0);posePush.relaxRight();
-  };
-  stand();
   const actor = new T.Group();
+  let pushing=false, gripping=false, pushBlend=0;
+  const outfits=new Map([['001',rig(T,await model('./Worker.glb'),1.70)]]);
+  let {worker,clip,mixer,walk,oppositeStep,stand,push:posePush,hand}=outfits.get('001');
   actor.position.copy(pos(4.6,3.2,0));
   actor.rotation.y = Math.PI;
   actor.add(worker);
@@ -359,7 +348,7 @@ async function main() {
   const portions = new T.Group();
   scene.add(portions);
   const parcel = new T.Group();
-  const hand = worker.getObjectByName('mixamorig:RightHand');
+
   const plastic = new T.MeshStandardMaterial({color:0xe5f1f4, transparent:true, opacity:.42,
     roughness:.3, depthWrite:false, side:T.DoubleSide});
   const bag = new T.Mesh(new T.CylinderGeometry(.09,.12,.25,12),plastic);
@@ -388,7 +377,7 @@ async function main() {
   let yaw = 0;
   let pitch = -.31;
   let savedView, stride = 0;
-  let gaze = 0;
+  let follow = new Follow();
   let previous = 0;
   let moving = false;
   const current = () => orders[receipt.length];
@@ -450,10 +439,31 @@ async function main() {
       stage === 'pick' ? '去短冰檯揀客人要嘅魚' : stage === 'weigh' ? '將魚放上電子磅，對啱重量' : '將包好嘅魚交畀' + current().customer;
   }
 
+  const handset=new T.Mesh(new T.BoxGeometry(.078,.155,.013),new T.MeshStandardMaterial({color:0x10191c}));
+  const display=new T.Mesh(new T.PlaneGeometry(.07,.137),new T.MeshBasicMaterial({color:0x89dece}));
+  display.rotation.y=Math.PI;display.position.z=-.007;
+  handset.add(display);handset.visible=false;actor.add(handset);
+  function raisePhone(open){
+    stopInput();lastMouse=null;follow.interrupt();
+    handset.visible=open;
+    if(open){
+      stride=pushBlend=0;stand();
+      handset.position.copy(posePush.phone()).add(new T.Vector3(-.044,.105,.045));
+      handset.rotation.set(.35,-.25,0);
+    }else stand();
+  }
+  const phone=setupPhone(gl,updateSound,async code=>{
+    if(!outfits.has(code))outfits.set(code,rig(T,await model('./Cap.glb?v=30'),1.76));
+    actor.remove(worker);
+    ({worker,clip,mixer,walk,oppositeStep,stand,push:posePush,hand}=outfits.get(code));
+    actor.add(worker);raisePhone(phone.open);
+  },raisePhone);
   function setMode(next) {
+    byId('phone').hidden=next!=='walk';
+    if(next!=='walk')phone.finish();
+
     if (mode === 'walk') savedView = {yaw,pitch};
     mode = next;
-    if(mode!=='walk')releaseMouse();
     pauseLook(false);
     moving = false;
     stride = 0;
@@ -484,7 +494,7 @@ async function main() {
       target.position.copy(destination());
       target.position.y = .015;
       if (savedView) ({yaw,pitch} = savedView);
-      gaze = yaw;
+      follow = new Follow();
       updatePrompt();
     } else if (mode === 'face') {
       yaw = actor.rotation.y;
@@ -664,16 +674,10 @@ async function main() {
     byId('fullscreen').textContent = document.fullscreenElement ? '退出全螢幕' : '全螢幕';
   });
 
-  // Free look starts on hover. A movement key allows continuous rotation
-  // across the edge of the display on browsers supporting pointer lock.
+  // Hover turns the view without taking ownership of the cursor.
   const coarse=matchMedia('(pointer:coarse)');
   const help=byId('help'), normalHelp=help.textContent;
-  let touchMode=coarse.matches, paused=false, lastMouse=null, locked=false;
-  const lockedHere=()=>document.pointerLockElement===gl;
-  function releaseMouse() {
-    lastMouse=null;
-    if(lockedHere()) document.exitPointerLock();
-  }
+  let touchMode=coarse.matches, paused=false, lastMouse=null;
   function pauseLook(value) {
     paused=value;
     lastMouse=null;
@@ -683,8 +687,7 @@ async function main() {
     touchMode=value;
     if(mode==='walk') updatePrompt();
     document.documentElement.classList.toggle('touch',value);
-    if(value)releaseMouse();
-    else releaseStick();
+    if(!value)releaseStick();
     pauseLook(false);
   }
   useTouch(coarse.matches || (navigator.maxTouchPoints>0 && !matchMedia('(pointer:fine)').matches));
@@ -693,32 +696,16 @@ async function main() {
     if(e.pointerType==='touch'&&!touchMode)useTouch(true);
     if(e.pointerType==='mouse'&&touchMode)useTouch(false);
   },true);
-  document.addEventListener('pointerlockchange',()=>{
-    const hadLock=locked;
-    locked=lockedHere();
-    lastMouse=null;
-    if(locked && (mode!=='walk'||touchMode||paused))releaseMouse();
-    if(hadLock&&!locked&&mode==='walk'&&!touchMode)pauseLook(true);
-  });
-  async function captureMouse(){
-    if(touchMode)useTouch(false);
-    if(paused)pauseLook(false);
-    if(lockedHere()||!gl.requestPointerLock)return;
-    try { await gl.requestPointerLock(); }
-    catch { lastMouse=null; } // Hover remains available when capture is denied.
-  }
   function look(dx,dy){
     if(!dx&&!dy)return;
+    follow.interrupt();
     yaw-=dx*.005;
     pitch=T.MathUtils.clamp(pitch-dy*.004,-.66,.02);
     dirty=true;
   }
-  document.addEventListener('mousemove',event=>{
-    if(lockedHere()&&mode==='walk'&&!paused)look(event.movementX,event.movementY);
-  });
   gl.addEventListener('pointerleave',()=>{lastMouse=null;});
   gl.addEventListener('pointermove',event=>{
-    if(event.pointerType!=='mouse'||lockedHere()||paused||drag||
+    if(event.pointerType!=='mouse'||paused||drag||
         (mode!=='walk'&&mode!=='face'))return;
     if(touchMode){
       if(!event.movementX&&!event.movementY)return;
@@ -732,14 +719,18 @@ async function main() {
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = arrows[event.key] ?? event.key.toLowerCase();
+    if(key==='p'&&!event.repeat&&mode==='walk'){event.preventDefault();phone.toggle();return;}
+    if(phone.open)return;
     if (mode === 'walk' && ['w','a','s','d','shift'].includes(key)) {
       event.preventDefault();
       route = [];
       keys.add(key);
-      if(!event.repeat&&key!=='shift')captureMouse();
+      if(!event.repeat&&key!=='shift'){
+        if(touchMode)useTouch(false);
+        if(paused)pauseLook(false);
+      }
     } else if(mode==='walk'&&key==='escape'&&!touchMode){
       pauseLook(true);
-      releaseMouse();
     } else if (!event.repeat && (key === 'e' || key === ' ' || key === 'enter')) {
       event.preventDefault();
       interact();
@@ -754,6 +745,7 @@ async function main() {
   window.addEventListener('keyup', event => keys.delete(arrows[event.key] ?? event.key.toLowerCase()));
   function releaseStick() {
     stickPointer = null;
+    follow.basis(yaw,0,0);
     input.set(0,0);
     thumb.style.transform = '';
   }
@@ -765,7 +757,7 @@ async function main() {
     dirty = true;
   }
 
-  window.addEventListener('blur', () => { stopInput(); route = []; releaseMouse(); });
+  window.addEventListener('blur', () => { stopInput(); route = []; lastMouse = null; });
   function moveStick(event) {
     if (event.pointerId !== stickPointer) return;
     const rect = stick.getBoundingClientRect();
@@ -795,6 +787,7 @@ async function main() {
   gl.addEventListener('pointerdown', event => {
     if (event.pointerType==='mouse'||(mode !== 'walk' && mode !== 'face') || drag) return;
     gl.setPointerCapture(event.pointerId);
+    follow.interrupt();
     drag = [event.clientX,event.clientY,event.pointerId];
   });
   gl.addEventListener('pointermove', event => {
@@ -837,25 +830,19 @@ async function main() {
     // Trackpads report pixels, some mouse wheels report lines or pages.
     const unit=event.deltaMode===1 ? 32 : event.deltaMode===2 ? host.clientHeight : 1;
     const distance=T.MathUtils.clamp(event.deltaY*unit,-240,240);
+    follow.interrupt();
     boom=T.MathUtils.clamp(boom*Math.exp(distance*.001),1.65,3.8);
     dirty=true;
   },{passive:false});
 
-  function followCamera(dt) {
-    // Manual travel is always relative to the visible frame. The camera
-    // tracks position. Only touch navigation steers the view automatically.
-    if (touchMode && moving && route.length && !drag) {
-      const turn = Math.atan2(Math.sin(gaze-yaw),Math.cos(gaze-yaw));
-      yaw += T.MathUtils.clamp(turn*(1-Math.exp(-4.2*dt)),-2.25*dt,2.25*dt);
-      pitch = T.MathUtils.damp(pitch,-.43,3.2,dt);
-    }
+  function followCamera() {
     const distance = boom*Math.cos(pitch);
     camera.position.set(actor.position.x+Math.sin(yaw)*distance,
       1.02-boom*Math.sin(pitch),actor.position.z+Math.cos(yaw)*distance);
     camera.lookAt(actor.position.x,1.02,actor.position.z);
   }
 
-  function placeCamera(dt) {
+  function placeCamera() {
     const aspect = camera.aspect;
     let fov = 58;
     let settling = false;
@@ -878,7 +865,7 @@ async function main() {
       camera.setViewOffset(host.clientWidth,host.clientHeight,0,station.offsetHeight*.5,host.clientWidth,host.clientHeight);
     } else if (mode === 'walk') {
       camera.clearViewOffset();
-      followCamera(dt);
+      followCamera();
 
     } else {
       camera.clearViewOffset();
@@ -894,6 +881,7 @@ async function main() {
         camera.position.copy(next);
       }
     }
+    updateWalls(camera.position,actor.position);
     const horizontal = mode === 'station' && stage === 'pick' ? 1.08 : .56;
     camera.fov = Math.min(126,T.MathUtils.radToDeg(2*Math.atan(Math.max(
       Math.tan(T.MathUtils.degToRad(fov/2)),horizontal/aspect))));
@@ -925,7 +913,7 @@ async function main() {
       const align=Math.PI-q.a-actor.rotation.y;
       actor.rotation.y+=Math.atan2(Math.sin(align),Math.cos(align))*t;
 
-      gaze=-q.a;
+
       if(oldSteer!==q.steer||oldAngle!==q.a||cart.position.x!==q.x||cart.position.z!==-q.y){
         drawCart(q);
         dirty=true;
@@ -950,7 +938,8 @@ async function main() {
     } else {
       const forward = Number(keys.has('w'))-Number(keys.has('s'))-input.y;
       const right = Number(keys.has('d'))-Number(keys.has('a'))+input.x;
-      movement.set(right,0,-forward).applyAxisAngle(T.Object3D.DEFAULT_UP,yaw);
+      const basis = follow.basis(yaw,right,forward);
+      movement.set(right,0,-forward).applyAxisAngle(T.Object3D.DEFAULT_UP,basis);
       if (!movement.lengthSq()) return false;
     }
     const length = movement.length();
@@ -991,7 +980,7 @@ async function main() {
     const facing = Math.atan2(movement.x,movement.z);
     const turn = facing - actor.rotation.y;
     actor.rotation.y += T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-8*dt,8*dt);
-    gaze = actor.rotation.y-Math.PI;
+
     walk.time = (walk.time + travelled/1.35) % clip.duration;
     if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
         inside() !== wasInside || nearBar!==inReach()) updatePrompt();
@@ -1001,9 +990,14 @@ async function main() {
   function tick(now) {
     const dt = Math.min((now-previous)*.001,.06);
     previous = now;
-    const stepped = step(dt);
+    const latching = latch > 0;
+    if (cartBox.held || route.length) follow.basis(yaw,0,0);
+    const stepped = !phone.open && step(dt);
+    if (mode === 'walk') {
+      yaw = follow.advance(dt,yaw,actor.rotation.y-Math.PI,stepped && !latching,drag || paused);
+    }
     // Blend the last stride back to a balanced stance instead of resetting the pose.
-    const blending = mode === 'walk' && (stepped||stride>0||pushBlend!==(pushing?1:0));
+    const blending = !phone.open && mode === 'walk' && (stepped||stride>0||pushBlend!==(pushing?1:0));
     if (blending) {
       const goal=stepped?(pushing?gripStride:1):0;
       stride+=T.MathUtils.clamp(goal-stride,-6*dt,7*dt);
@@ -1019,10 +1013,10 @@ async function main() {
     const changed=dirty||stepped||wasMoving||blending;
     const updateTank=now-lastSwim>=1000/24 && mode==='walk'
       && frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsSphere(tankBounds);
-    if (changed||updateTank) {
+    if (changed||updateTank||phone.recording) {
       swim(now*.001);lastSwim=now;
       updateSound();
-      dirty = placeCamera(dt);
+      dirty = placeCamera();
       if (parcel.visible) {
         hand.getWorldPosition(parcel.position);
         parcel.rotation.y = actor.rotation.y;
