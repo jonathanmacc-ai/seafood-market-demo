@@ -2,7 +2,7 @@
 const tanks = [
   [7.05,8.4,2.72,6.42],  // Lobster tank
   [2.12,6.27,6.44,7.64], // Short counter
-  [.44,1.22,7.4,9.46],   // Green tank
+  [-.78,.08,7.4,9.46],   // Green tank
   [5.04,7.14,8.86,9.52], // Preparation tank
 ];
 
