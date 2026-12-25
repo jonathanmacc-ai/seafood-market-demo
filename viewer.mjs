@@ -288,7 +288,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=22'),model('./Trolley.glb?v=23')]);
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=22'),model('./Trolley.glb?v=24')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
