@@ -19,6 +19,8 @@ h1 span{color:var(--orange)}
 #sales{font-size:15px;color:#b5c9c5;font-variant-numeric:tabular-nums}
 #sales b{color:white;margin-left:6px}
 nav{margin-left:auto;display:flex;gap:7px}
+#sound{min-width:5em;white-space:nowrap}
+#sound[aria-pressed="false"]{color:#b5c9c5;background:#132e2e}
 button{font:inherit;cursor:pointer;touch-action:none;color:inherit;border:1px solid #57706d;background:#1a3b3b;border-radius:7px;font-weight:650;padding:8px 13px}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button:active{transform:translateY(1px)}
@@ -95,7 +97,7 @@ button:disabled{opacity:.5;cursor:default}
   <h1>魚部<span>開檔</span></h1>
   <div id="progress"><span id="count">0 / 3 單</span><span id="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   <div id="sales">營業額<b>$0.00</b></div>
-  <nav><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button></nav>
+  <nav><button id="sound" aria-pressed="true" aria-label="環境聲">聲音開</button><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button></nav>
 </header>
 <main>
   <div id="status" role="status">準備開檔…</div>
@@ -126,6 +128,6 @@ button:disabled{opacity:.5;cursor:default}
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=14"></script>
+<script type="module" src="./viewer.mjs?v=15"></script>
 </body>
 </html>

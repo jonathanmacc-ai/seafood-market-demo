@@ -1,4 +1,5 @@
 import * as T from './three.module.min.js';
+import { ambience } from './ambience.mjs?v=15';
 
 const host = document.querySelector('main');
 const status = document.querySelector('#status');
@@ -285,6 +286,7 @@ async function main() {
   actor.position.copy(pos(4.6,3.2,0));
   actor.rotation.y = Math.PI;
   actor.add(worker);
+  const updateSound = ambience(actor.position,byId('sound'));
   const fill = new T.PointLight(0xfff5ec, .35, 1.45, 2);
   fill.position.set(0,1.55,.67);
   actor.add(fill);
@@ -823,6 +825,7 @@ async function main() {
     const wasMoving = moving;
     moving = stepped;
     if (dirty || stepped || wasMoving) {
+      updateSound();
       dirty = placeCamera(dt);
       if (parcel.visible) {
         hand.getWorldPosition(parcel.position);
