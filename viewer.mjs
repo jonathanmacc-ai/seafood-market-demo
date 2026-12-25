@@ -1,4 +1,4 @@
-import {replaceCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=21';
+import {replaceCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=25';
 import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=16';
@@ -288,7 +288,7 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=22'),model('./Trolley.glb?v=24')]);
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=22'),model('./Trolley.glb?v=25')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
@@ -300,7 +300,7 @@ async function main() {
   const height = new T.Box3().setFromObject(worker, true).getSize(new T.Vector3()).y;
   worker.scale.setScalar(1.70 / height);
   const posePush = pushPose(T,worker);
-  let pushing=false, pushBlend=0;
+  let pushing=false, gripping=false, pushBlend=0;
   const mixer = new T.AnimationMixer(worker);
   const clip = worker.animations.find(clip => clip.name === 'Walking');
   const walk = mixer.clipAction(clip).play();
@@ -419,6 +419,7 @@ async function main() {
     moving = false;
     stride = 0;
     pushBlend = 0;
+    posePush(0);
     stopInput();
     route = [];
     stand();
@@ -816,13 +817,18 @@ async function main() {
       route=[];
       return false;
     }
-    const pushed = !automatic && overlaps(cartBox,x+movement.x,-z-movement.z,.21)
-      && pushCart(cartBox,x,-z,movement.x,-movement.z,obstacles,pails,freeFloor);
+    const reach=!automatic && -movement.z>.65*movement.length() && cartBox[2]+z>=.34 &&
+        Math.abs(x-(cartBox[0]+cartBox[1])/2)<.093;
+    const radius=reach ? .36 : .21;
+    const pushed = !automatic && overlaps(cartBox,x+movement.x,-z-movement.z,radius)
+      && pushCart(cartBox,x,-z,movement.x,-movement.z,obstacles,pails,freeFloor,radius);
     if (pushed) {
       actor.position.set(pushed[0],0,-pushed[1]);
       cart.position.set(cartBox[0]-parked[0],0,parked[2]-cartBox[2]);
       pushing=true;
       updatePrompt();
+    } else if (reach && cartBox[2]+z+movement.z<.36) {
+      if(cartBox[2]+z>.36 && canWalk(x,.36-cartBox[2])) actor.position.z=.36-cartBox[2];
     } else if (canWalk(x+movement.x,z+movement.z)) {
       actor.position.add(movement);
     } else if (!automatic) {
@@ -843,21 +849,25 @@ async function main() {
         if (canWalk(end.x,end.z)) actor.position.copy(end);
       }
     }
-    if (Math.hypot(actor.position.x-x,actor.position.z-z)<.00005) {
+    const gap=cartBox[2]+actor.position.z;
+    const hold=reach && gap>=.34 && gap<.362;
+    pushing ||= hold;
+    if(pushing) gripping=hold;
+    if (!hold && Math.hypot(actor.position.x-x,actor.position.z-z)<.00005) {
       route = [];
       return false;
     }
     const travelled = Math.hypot(actor.position.x-x,actor.position.z-z);
     // Smooth the worker's turn separately from the camera. Sliding along a
     // fixture cannot reverse the camera because of a tiny lateral correction.
-    const facing = Math.atan2(movement.x,movement.z);
+    const facing = hold ? Math.PI : Math.atan2(movement.x,movement.z);
     const turn = facing - actor.rotation.y;
     actor.rotation.y += T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-8*dt,8*dt);
     gaze = actor.rotation.y-Math.PI;
     walk.time = (walk.time + travelled/1.35) % clip.duration;
     if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
         inside() !== wasInside) updatePrompt();
-    return true;
+    return travelled>.00005;
   }
 
   function tick(now) {
@@ -865,7 +875,7 @@ async function main() {
     previous = now;
     const stepped = step(dt);
     // Blend the last stride back to a balanced stance instead of resetting the pose.
-    const blending = mode === 'walk' && (stepped || stride>0 || pushBlend>0);
+    const blending = mode === 'walk' && (pushing || stepped || stride>0 || pushBlend>0);
     if (blending) {
       stride=T.MathUtils.clamp(stride+(stepped ? 7 : -6)*dt,0,1);
       oppositeStep.time=(walk.time+clip.duration/2)%clip.duration;
@@ -873,7 +883,7 @@ async function main() {
       oppositeStep.weight=1-walk.weight;
       mixer.update(0);
       pushBlend=T.MathUtils.clamp(pushBlend+(pushing ? 9 : -9)*dt,0,1);
-      if (pushBlend>0) posePush(pushBlend);
+      posePush(pushBlend,gripping);
     }
     const wasMoving = moving;
     moving = stepped;
