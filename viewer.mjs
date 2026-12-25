@@ -1,3 +1,4 @@
+import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=16';
 
@@ -281,7 +282,11 @@ async function main() {
   }
   status.textContent = '載入魚檔場景…';
   const geometry = await model('./Seafood.glb?v=16');
-  scene.add(geometry);
+  const live=tankFish(T,geometry),swim=swimSchool(T,live);
+  let lastSwim=-100;
+  const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
+  const frustum=new T.Frustum(),matrix=new T.Matrix4();
+  scene.add(geometry,live);
   status.textContent = '載入角色…';
   const worker = await model('./Worker.glb');
   const height = new T.Box3().setFromObject(worker, true).getSize(new T.Vector3()).y;
@@ -694,47 +699,7 @@ async function main() {
     if (products[index]) selectFish(index);
   });
 
-  // Fixed third-person boom. Only cut foreground scenery, never the worker.
-  // Always leave the sides of nearby displays intact.
   const boom = 2.68;
-  const cut = {value:0};
-  const tilt = {value:0};
-  geometry.traverse(ob => {
-    const m=ob.material;
-    if (!m?.isMeshStandardMaterial || m.userData.cutaway) return;
-    m.userData.cutaway=true;
-    m.onBeforeCompile = shader => {
-      shader.uniforms.boomLength=cut;
-      shader.uniforms.boomTilt=tilt;
-      shader.fragmentShader='uniform float boomLength, boomTilt;\n'+shader.fragmentShader.replace(
-        '#include <clipping_planes_fragment>', `
-        #include <clipping_planes_fragment>
-        if (boomLength > 0.) {
-          float s=sin(boomTilt), c=cos(boomTilt);
-          float depth=boomLength-vViewPosition.z;
-          float front=depth*c-vViewPosition.y*s;
-          float height=1.02-depth*s-vViewPosition.y*c;
-          if (height>.0005 && height<3.025) {
-            vec3 world=cameraPosition-vViewPosition*mat3(viewMatrix);
-            // Cull the exterior face of the room when the boom crosses it.
-            if ((cameraPosition.x< -1.18 && world.x< -1.18) ||
-                (cameraPosition.x>8.36 && world.x>8.36) ||
-                (cameraPosition.z< -9.23 && world.z< -9.23) ||
-                (cameraPosition.z>1.79 && world.z>1.79)) discard;
-            // Protect only the projected silhouette. A case running alongside
-            // the player stays intact, even at the bottom of a portrait screen.
-            if (front>.14) {
-              vec2 q=vViewPosition.xy*boomLength/max(.05,vViewPosition.z);
-              float edge=length(vec2(q.x,max(0.,abs(q.y-.12)-.74)));
-              // In the worker aisle, clear the entire ice machine behind the
-              // player rather than peering through a slot in its back panel.
-              if (world.x<.935 && world.z> -1.60 && world.z<0. && cameraPosition.z> -1.6) discard;
-              if (edge<.32+.035*front || (front>1.92 && height>1.32)) discard;
-            }
-          }
-        }`);
-    };
-  });
 
   function followCamera(dt) {
     // Manual travel is always relative to the visible frame. The camera
@@ -748,15 +713,12 @@ async function main() {
     camera.position.set(actor.position.x+Math.sin(yaw)*distance,
       1.02-boom*Math.sin(pitch),actor.position.z+Math.cos(yaw)*distance);
     camera.lookAt(actor.position.x,1.02,actor.position.z);
-    cut.value=boom;
-    tilt.value=pitch;
   }
 
   function placeCamera(dt) {
     const aspect = camera.aspect;
     let fov = 58;
     let settling = false;
-    cut.value=0;
     if (mode === 'done') return;
     if (mode === 'station') {
       if (stage === 'pick') {
@@ -884,7 +846,11 @@ async function main() {
     }
     const wasMoving = moving;
     moving = stepped;
-    if (dirty || stepped || wasMoving || blending) {
+    const changed=dirty||stepped||wasMoving||blending;
+    const updateTank=now-lastSwim>=1000/24 && mode==='walk'
+      && frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsSphere(tankBounds);
+    if (changed||updateTank) {
+      swim(now*.001);lastSwim=now;
       updateSound();
       dirty = placeCamera(dt);
       if (parcel.visible) {
