@@ -1,4 +1,4 @@
-import {replaceCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=27';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer, pushPose} from './trolley.mjs?v=29';
 import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=16';
@@ -207,7 +207,7 @@ const obstacles = [
 ];
 const pails = [[5.8,.34],[5.62,1.19],[5.265,1.19],[6.32,3.56],[-.58,5.86],
                [8.08,8.98],[8.21,.91],[8.21,1.29]];
-const cartBox = [...parked];
+const cartBox = newCart();
 function canWalk(x,z,margin=.21) {
   return freeFloor(x,-z,margin) && !overlaps(cartBox,x,-z,margin);
 }
@@ -236,9 +236,11 @@ const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.63,6.02],[6.63,6.93],
   .map(([x,y]) => pos(x,y,0));
 function walkRoute(start,end) {
   if (clearPath(start,end)) return [end];
-  const nodes = corners.slice(), [l,r,f,h] = cartBox;
-  for (const x of [l-.23,r+.23]) for (const y of [f-.23,h+.23])
-    if (canWalk(x,-y)) nodes.push(pos(x,y,0));
+  const nodes = corners.slice();
+  for(const u of [-.49,.49])for(const v of [-.79,.79]){
+    const [x,y]=localPoint(cartBox,u,v);
+    if(canWalk(x,-y))nodes.push(pos(x,y,0));
+  }
   const queue = new Set([start]), distance = new Map([[start,0]]), parent = new Map();
   while (queue.size) {
     let a;
@@ -301,6 +303,7 @@ async function main() {
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
   const frustum=new T.Frustum(),matrix=new T.Matrix4();
   const cart = replaceCart(T,geometry,scan);
+  const drawCart=cartRenderer(T,cart);
   scene.add(geometry,live,cart);
   status.textContent = '載入角色…';
   const worker = await model('./Worker.glb');
@@ -409,10 +412,37 @@ async function main() {
     if (selected) byId('held').textContent = (stage === 'deliver' ? '已包好 ' : '手上有 ') + selected.name + ' × ' + quantity;
   }
 
+  let nearBar=false, latch=0, gripStride=0;
+  function inReach(){
+    return canGrip(cartBox,actor.position.x,-actor.position.z,(x,y)=>
+      canWalk(x,-y)&&clearPath(actor.position,pos(x,y,0)));
+  }
+  function toggleGrip(){
+    stopInput();
+    route=[];
+    cartBox.v=0;cartBox.blocked=false;
+    cartBox.held=!cartBox.held;
+    latch=cartBox.held ? .21 : 0;
+    if(cartBox.held)gripping=true;
+    pushing=cartBox.held;
+    parcel.visible=!cartBox.held&&stage==='deliver';
+    dirty=true;
+    updatePrompt();
+  }
   function updatePrompt() {
     const next = stations[stage];
     explore.textContent = inside() ? '返出嚟' : '入工作區';
     arrived = actor.position.distanceTo(destination()) < .95;
+    nearBar=inReach();
+    explore.disabled=cartBox.held;
+    byId('face').disabled=cartBox.held;
+    target.visible=!cartBox.held;
+    if(cartBox.held||nearBar){
+      action.innerHTML=(cartBox.held?'放手':'握住扶手')+' <kbd>E</kbd>';
+      byId('hint').textContent=!cartBox.held?'手推車':cartBox.blocked?'頂住咗，試吓退後轉軚':
+        touchMode?'上推下拉 · 左右轉軚':'W 推 · S 拉 · A / D 轉軚';
+      return;
+    }
     marker.textContent = next.name;
     const label = arrived ? next.action : '行去' + next.name;
     action.innerHTML = label + ' <kbd>E</kbd>';
@@ -481,6 +511,8 @@ async function main() {
     selected = null;
     quantity = 1;
     stage = 'pick';
+    Object.assign(cartBox,newCart());
+    drawCart(cartBox);
     actor.position.copy(pos(4.6,3.2,0));
     mode = null;
     savedView = null;
@@ -604,6 +636,7 @@ async function main() {
   function interact() {
     if (mode === 'station') return confirm();
     if (mode !== 'walk') return;
+    if(cartBox.held||inReach())return toggleGrip();
     if (arrived) return openStation();
     stopInput();
     route = walkRoute(actor.position,destination());
@@ -648,6 +681,7 @@ async function main() {
   }
   function useTouch(value){
     touchMode=value;
+    if(mode==='walk') updatePrompt();
     document.documentElement.classList.toggle('touch',value);
     if(value)releaseMouse();
     else releaseStick();
@@ -867,7 +901,7 @@ async function main() {
     camera.updateMatrixWorld();
     if (mode === 'walk') {
       const point = pos(...stations[stage].sign).project(camera);
-      marker.hidden = point.z >= 1 || Math.abs(point.x) > .82 || Math.abs(point.y) > .77 || arrived;
+      marker.hidden = cartBox.held || nearBar || point.z >= 1 || Math.abs(point.x) > .82 || Math.abs(point.y) > .77 || arrived;
       marker.style.left = (point.x+1)*50+'%';
       marker.style.top = Math.max(16,(1-point.y)*50)+'%';
     }
@@ -878,6 +912,32 @@ async function main() {
   function step(dt) {
     pushing=false;
     if (mode !== 'walk') return false;
+    if(cartBox.held){
+      const q=cartBox,oldAngle=q.a,oldSteer=q.steer,oldBlocked=q.blocked;
+      const x=actor.position.x,z=actor.position.z;
+      const t=latch>0?Math.min(1,dt/latch):1;
+      if(latch>0)latch=Math.max(0,latch-dt);
+      else drive(q,Number(keys.has('w'))-Number(keys.has('s'))-input.y,
+        Number(keys.has('d'))-Number(keys.has('a'))+input.x,dt,
+        (pose,hx,hy)=>cartFits(pose,obstacles,pails)&&freeFloor(hx,hy));
+      const [hx,hy]=localPoint(q,0,-.92);
+      actor.position.lerp(pos(hx,hy,0),t);
+      const align=Math.PI-q.a-actor.rotation.y;
+      actor.rotation.y+=Math.atan2(Math.sin(align),Math.cos(align))*t;
+
+      gaze=-q.a;
+      if(oldSteer!==q.steer||oldAngle!==q.a||cart.position.x!==q.x||cart.position.z!==-q.y){
+        drawCart(q);
+        dirty=true;
+      }
+      pushing=gripping=true;
+      const d=Math.hypot(actor.position.x-x,actor.position.z-z);
+      // Short, quicker steps keep boots clear of the bottom shelf when pushing.
+      gripStride=Math.min(.63,.22+.39*d/Math.max(.001,dt));
+      walk.time=(walk.time+clip.duration+(q.v<0?-d:d)/(1.35*gripStride))%clip.duration;
+      if(oldBlocked!==q.blocked||(z< -6.65||x<.94)!==inside())updatePrompt();
+      return d>.00005;
+    }
     const automatic = route.length > 0;
     const speed = automatic ? 2.6 : keys.has('shift') ? 2.4 : 1.65;
     if (automatic) {
@@ -901,19 +961,7 @@ async function main() {
       route=[];
       return false;
     }
-    const reach=!automatic && -movement.z>.65*movement.length() && cartBox[2]+z>=.34 &&
-        Math.abs(x-(cartBox[0]+cartBox[1])/2)<.093;
-    const radius=reach ? .36 : .21;
-    const pushed = !automatic && overlaps(cartBox,x+movement.x,-z-movement.z,radius)
-      && pushCart(cartBox,x,-z,movement.x,-movement.z,obstacles,pails,freeFloor,radius);
-    if (pushed) {
-      actor.position.set(pushed[0],0,-pushed[1]);
-      cart.position.set(cartBox[0]-parked[0],0,parked[2]-cartBox[2]);
-      pushing=true;
-      updatePrompt();
-    } else if (reach && cartBox[2]+z+movement.z<.36) {
-      if(cartBox[2]+z>.36 && canWalk(x,.36-cartBox[2])) actor.position.z=.36-cartBox[2];
-    } else if (canWalk(x+movement.x,z+movement.z)) {
+    if (canWalk(x+movement.x,z+movement.z)) {
       actor.position.add(movement);
     } else if (!automatic) {
       // Advance to contact, then allow intentional glancing movement only.
@@ -933,24 +981,20 @@ async function main() {
         if (canWalk(end.x,end.z)) actor.position.copy(end);
       }
     }
-    const gap=cartBox[2]+actor.position.z;
-    const hold=reach && gap>=.34 && gap<.362;
-    pushing ||= hold;
-    if(pushing) gripping=hold;
-    if (!hold && Math.hypot(actor.position.x-x,actor.position.z-z)<.00005) {
+    if (Math.hypot(actor.position.x-x,actor.position.z-z)<.00005) {
       route = [];
       return false;
     }
     const travelled = Math.hypot(actor.position.x-x,actor.position.z-z);
     // Smooth the worker's turn separately from the camera. Sliding along a
     // fixture cannot reverse the camera because of a tiny lateral correction.
-    const facing = hold ? Math.PI : Math.atan2(movement.x,movement.z);
+    const facing = Math.atan2(movement.x,movement.z);
     const turn = facing - actor.rotation.y;
     actor.rotation.y += T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-8*dt,8*dt);
     gaze = actor.rotation.y-Math.PI;
     walk.time = (walk.time + travelled/1.35) % clip.duration;
     if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
-        inside() !== wasInside) updatePrompt();
+        inside() !== wasInside || nearBar!==inReach()) updatePrompt();
     return travelled>.00005;
   }
 
@@ -959,9 +1003,10 @@ async function main() {
     previous = now;
     const stepped = step(dt);
     // Blend the last stride back to a balanced stance instead of resetting the pose.
-    const blending = mode === 'walk' && (pushing || stepped || stride>0 || pushBlend>0);
+    const blending = mode === 'walk' && (stepped||stride>0||pushBlend!==(pushing?1:0));
     if (blending) {
-      stride=T.MathUtils.clamp(stride+(stepped ? 7 : -6)*dt,0,1);
+      const goal=stepped?(pushing?gripStride:1):0;
+      stride+=T.MathUtils.clamp(goal-stride,-6*dt,7*dt);
       oppositeStep.time=(walk.time+clip.duration/2)%clip.duration;
       walk.weight=.5+.5*stride;
       oppositeStep.weight=1-walk.weight;

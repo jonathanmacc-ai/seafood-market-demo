@@ -124,46 +124,97 @@ export function pushPose(T,worker) {
   return push;
 }
 
-// Shop coordinates, in metres. Include the handle projecting past the front bars.
-export const parked = [7.63,8.15,7.46,8.58];
-export function overlaps([a,b,c,d],x,y,r) {
-  return Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < r*r;
+// Shop metres: +y runs into the department, positive heading turns right.
+// Rear axle .401 m aft of centre. Wheelbase measured on the scaled scan.
+export const parked=[7.63,8.15,7.46,8.58];
+const rear=.401, base=.911;
+export function newCart(){
+  return {x:7.89,y:8.02,a:0,v:0,steer:0,held:false,blocked:false,roll:[0,0,0,0]};
 }
-export function cartFits([a,b,c,d],fixtures,pails) {
-  // Keep a 73 cm walking lane beside the short counter, even after a push.
-  return a>=6.29+.73 && b<=8.39 && c>=-1.17 && d<=9.54 &&
-    !fixtures.some(([l,r,f,h])=>b>l && a<r && d>f && c<h) &&
-    !pails.some(([x,y])=>overlaps([a,b,c,d],x,y,.16));
+export function localPoint(q,right,forward){
+  const c=Math.cos(q.a),s=Math.sin(q.a);
+  return [q.x+c*right+s*forward,q.y-s*right+c*forward];
 }
-// Called only on manual contact. A glancing walk must not drag the cart.
-export function pushCart(box,x,y,dx,dy,fixtures,pails,freeFloor,radius=.21) {
-  const [a,b,c,d]=box;
-  const nx=Math.max(a-x,0)-Math.max(x-b,0), ny=Math.max(c-y,0)-Math.max(y-d,0);
-  if (dx*nx+dy*ny<.21*.15*Math.hypot(dx,dy)) return null;
-  for (const [vx,vy] of [[dx,dy],[dx,0],[0,dy]]) {
-    if (vx*nx+vy*ny<=0) continue;
-    // Advance to first contact before transferring the remaining motion.
-    let lo=0,hi=1;
-    for(let i=0;i<10;i++){
-      const t=(lo+hi)*.5;
-      if(overlaps(box,x+t*vx,y+t*vy,radius)) hi=t; else lo=t;
-    }
-    if (!overlaps(box,x+vx,y+vy,radius)) continue;
-    const length=Math.hypot(vx,vy),n=Math.ceil(length/.01);
-    lo=Math.max(0,lo-.00001/length);
-    let moved=0;
-    for (let i=1;i<=n;i++) {
-      const t=(1-lo)*.68*i/n;
-      if (!cartFits([a+vx*t,b+vx*t,c+vy*t,d+vy*t],fixtures,pails) ||
-          !freeFloor(x+vx*(lo+t),y+vy*(lo+t))) break;
-      moved=t;
-    }
-    if (!moved) continue;
-    const qx=x+vx*(lo+moved),qy=y+vy*(lo+moved);
-    const next=[a+vx*moved,b+vx*moved,c+vy*moved,d+vy*moved];
-    if(overlaps(next,qx,qy,.21))continue;
-    box.splice(0,4,...next);
-    return [qx,qy];
+export function overlaps(q,x,y,r){
+  const c=Math.cos(q.a),s=Math.sin(q.a),dx=x-q.x,dy=y-q.y;
+  return Math.max(0,Math.abs(dx*c-dy*s)-.26)**2+Math.max(0,Math.abs(dx*s+dy*c)-.56)**2<r*r;
+}
+export function cartFits(q,fixtures,pails){
+  const c=Math.cos(q.a),s=Math.sin(q.a),C=Math.abs(c),S=Math.abs(s);
+  const w=.26*C+.56*S,h=.56*C+.26*S;
+  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -1.17||q.y+h>9.54)return false;
+  // Four separating axes. Do not use the enclosing AABB as a wall on a turn.
+  for(const [l,r,b,t] of fixtures){
+    if(q.x+w<=l||q.x-w>=r||q.y+h<=b||q.y-h>=t)continue;
+    const x=q.x-(l+r)/2,y=q.y-(b+t)/2,u=(r-l)/2,v=(t-b)/2;
+    if(Math.abs(x*c-y*s)<.26+u*C+v*S && Math.abs(x*s+y*c)<.56+u*S+v*C)return false;
   }
-  return null;
+  return !pails.some(([x,y])=>overlaps(q,x,y,.16));
+}
+export function canGrip(q,x,y,clear){
+  const [hx,hy]=localPoint(q,0,-.92);
+  return Math.hypot(x-hx,y-hy)<.54 && (x-q.x)*Math.sin(q.a)+(y-q.y)*Math.cos(q.a)<-.66 && clear(hx,hy);
+}
+export function drive(q,forward,right,dt,fits){
+  const count=Math.max(1,Math.ceil(dt*120)),h=dt/count;
+  const power=Math.min(1,Math.hypot(forward,right));
+  const onlyTurn=Math.abs(forward)<.025;
+  const desired=power>.04?Math.atan2(1.35*right,onlyTurn?0:Math.abs(forward)):q.steer;
+  const approach=(a,b,d)=>a+Math.max(-d,Math.min(d,b-a));
+  q.blocked=false;
+  for(let i=0;i<count;i++){
+    q.steer=approach(q.steer,desired,3.9*h);
+    const aligned=Math.max(0,Math.cos(q.steer-desired));
+    const target=power<.04?0:power*(forward<-.025?-1:1)*aligned**4*
+      (onlyTurn?(Math.abs(q.steer)>1.56?.78:0):1.1-.32*Math.abs(Math.sin(q.steer)));
+    // Increasing the push takes longer than braking, particularly from rest.
+    q.v=approach(q.v,target,(q.v*target<0||Math.abs(target)<Math.abs(q.v)?3.7:1.46)*h);
+    if(!q.v)continue;
+    const ds=q.v*h,da=ds*Math.sin(q.steer)/base,dr=ds*Math.cos(q.steer),a=q.a+da;
+    const x=q.x+Math.sin(q.a+da/2)*dr+rear*(Math.sin(a)-Math.sin(q.a));
+    const y=q.y+Math.cos(q.a+da/2)*dr+rear*(Math.cos(a)-Math.cos(q.a));
+    const next={x,y,a};
+    if(!fits(next,...localPoint(next,0,-.92))){q.v=0;q.blocked=true;continue;}
+    q.x=x;q.y=y;q.a=a;
+    for(let j=0;j<4;j++){
+      const side=j%2?.232:-.232;
+      q.roll[j]+=(j<2?ds-side*da*Math.cos(q.steer):dr-side*da)/.04935;
+    }
+  }
+}
+
+// Keep the rack rigid. Swivel the front forks and roll each tyre around its own hub.
+export function cartRenderer(T,cart){
+  const moving=[];
+  const scan=cart.children[0];
+  scan.position.sub(new T.Vector3(7.89,0,-8.02));
+  scan.traverse(m=>{
+    if(!m.isMesh||m.material.name==='Aged tubular steel')return;
+    const {position:p,normal:n}=m.geometry.attributes;
+    const rubber=m.material.name==='Black wheel tread';
+    const groups=[[],[],[],[]];
+    for(let i=0;i<p.count;i++){
+      if(p.getY(i)>.13)continue;
+      const j=(p.getZ(i)<0?0:2)+(p.getX(i)>0?1:0);
+      if(rubber||j<2)groups[j].push(i);
+    }
+    moving.push({p,n,P:p.clone(),N:n.clone(),groups,rubber});
+  });
+  return q=>{
+    cart.position.set(q.x,0,-q.y);cart.rotation.y=-q.a;
+    for(const {p,n,P,N,groups,rubber} of moving){
+      for(let j=0;j<4;j++){
+        const sx=(j%2?1:-1)*.235,sz=j<2?-.524:.399;
+        const roll=rubber?q.roll[j]:0,angle=j<2?q.steer:0;
+        const c=Math.cos(angle),s=Math.sin(angle),u=Math.cos(roll),v=Math.sin(roll);
+        for(const i of groups[j]){
+          const x=P.getX(i)-sx,y=P.getY(i)-.05,z=P.getZ(i)-sz,t=z*u-y*v;
+          p.setXYZ(i,sx+c*x-s*t,.05+y*u+z*v,sz+s*x+c*t);
+          const a=N.getX(i),b=N.getY(i),d=N.getZ(i),e=d*u-b*v;
+          n.setXYZ(i,c*a-s*e,b*u+d*v,s*a+c*e);
+        }
+      }
+      p.needsUpdate=n.needsUpdate=true;
+    }
+  };
 }
