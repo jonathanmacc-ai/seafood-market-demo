@@ -1,4 +1,4 @@
-import {detachCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=19';
+import {replaceCart, parked, overlaps, pushCart, pushPose} from './trolley.mjs?v=21';
 import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=16';
@@ -287,12 +287,12 @@ async function main() {
     scene.add(l);
   }
   status.textContent = '載入魚檔場景…';
-  const geometry = await model('./Seafood.glb?v=20');
+  const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=20'),model('./Trolley.glb?v=21')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
   const frustum=new T.Frustum(),matrix=new T.Matrix4();
-  const cart = detachCart(T,geometry);
+  const cart = replaceCart(T,geometry,scan);
   scene.add(geometry,live,cart);
   status.textContent = '載入角色…';
   const worker = await model('./Worker.glb');
