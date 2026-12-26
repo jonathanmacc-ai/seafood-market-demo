@@ -1,4 +1,4 @@
-import {taps,drains,bucketHomes} from './pallet.mjs?v=33k';
+import {taps,drains,bucketHomes} from './pallet.mjs?v=33n';
 export function taskProps(T,scene,parts){
   const drawMop=mopProps(T,scene);
   const sets=bucketHomes.map((_,i)=>Object.fromEntries(['CatchPail','Bail','Level','Warning','Drip'].map(k=>{
@@ -248,7 +248,7 @@ export function portableBaskets(T,shop,scene,freight){
 export function bagHooks(T,scene){
   const steel=new T.MeshStandardMaterial({color:0xb7c6c8,metalness:.65,roughness:.25});
   const film=new T.MeshStandardMaterial({color:0xfcfcf4,transparent:true,opacity:.32,side:T.DoubleSide,roughness:.27,depthWrite:false});
-  const racks=[4.98,6.08];
+  const racks=[2.41,6.08]; // Salmon head end and the far end, both on the staff side.
   for(const x of racks){
     const hook=new T.Group();scene.add(hook);
     hook.position.set(x,1.13,-7.66);

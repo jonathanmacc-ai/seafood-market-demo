@@ -1,6 +1,6 @@
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33L';
-import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33k';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33n';
+import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33n';
 import {rig} from './rig.mjs?v=33k';
 import {setupPhone} from './phone.mjs?v=33h';
 import {cutaway} from './walls.mjs?v=33g';
@@ -770,8 +770,10 @@ async function main() {
     }
     else if(key==='order')hint=arrived?'已到'+next.name:stage==='pick'?'入員工通道，喺短冰檯後面揀魚':stage==='weigh'?'將魚放上電子磅，對啱重量':'將包好嘅魚交畀'+current().customer;
 
-    if(freight.held==='green'&&!freight.blocked&&!touchMode)hint='W 推 · S 拉 · A 右轉 · D 左轉';
-    if(jack)hint+=' · '+(freight.steer===0?'直軚':(freight.steer>0?'A ':'D ')+Math.round(Math.abs(freight.steer)*180/Math.PI)+'°');
+    if((freight.held==='green'||jack)&&!freight.blocked){
+      const steering=touchMode?'左撥右轉 · 右撥左轉':'A 右轉 · D 左轉';
+      hint=jack&&!freight.raised?hint+' · '+steering:(touchMode?'上推下拉':'W 推 · S 拉')+' · '+steering;
+    }
     byId('hint').textContent=hint;
   }
 
@@ -900,6 +902,10 @@ async function main() {
     if(practice==='pallet'){
       actor.position.copy(pos(1.42,-2.74,0));
       pitch=-.61;yaw=1.50;
+    }
+    if(practice==='jack'){
+      actor.position.copy(pos(...freight.grip('jack'),0));
+      pitch=-.61;yaw=-freight.jack.a;
     }
     if(practice==='green'){
       Object.assign(freight.green,{x:4.48,y:3.52,a:0});
@@ -1456,7 +1462,7 @@ async function main() {
     }
     if(driving()){
       const flat=cartBox.held, q=flat?cartBox:freight[freight.held];
-      const oldAngle=q.a,oldSteer=flat?q.steer:freight.steer,oldBlocked=flat?q.blocked:freight.blocked,seated=freight.seated();
+      const oldAngle=q.a,oldSteer=q.steer,oldBlocked=flat?q.blocked:freight.blocked,seated=freight.seated();
       const x=actor.position.x,z=actor.position.z;
       const t=latch>0?Math.min(1,dt/latch):1;
       const forward=Number(keys.has('w'))-Number(keys.has('s'))-input.y;
@@ -1480,7 +1486,7 @@ async function main() {
       // Short, quicker steps keep boots clear of the bottom shelf when pushing.
       gripStride=Math.min(.63,.22+.39*d/Math.max(.001,dt));
       walk.time=(walk.time+clip.duration+((flat?q.v:freight.speed)<0?-d:d)/(1.35*gripStride))%clip.duration;
-      if(!flat&&oldSteer!==freight.steer||oldBlocked!==(flat?q.blocked:freight.blocked)||seated!==freight.seated()||(z< -6.65||x<.94)!==inside())updatePrompt();
+      if(oldBlocked!==(flat?q.blocked:freight.blocked)||seated!==freight.seated()||(z< -6.65||x<.94)!==inside())updatePrompt();
       return d>.00005;
     }
     const ice=freight.ice;

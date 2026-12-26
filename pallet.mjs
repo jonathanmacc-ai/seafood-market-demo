@@ -30,8 +30,23 @@ export function palletJack(T,shop) {
       q.x=2.17+(q.x-2.17)*k;obj.scale.x*=k;q.z+=.65;
     }
     if(n==='Caution base'||n==='Caution sign')q.x+=.82;
-    if(['Shop floor','Shop floor.001','Subfloor','Drop ceiling','Acoustic panels','End return'].includes(n)){
-      const length={'Shop floor':11.58,'Shop floor.001':11.58,Subfloor:11.7,'Drop ceiling':11.6,'Acoustic panels':11.6,'End return':2.29}[n];
+    if(n==='Shop floor'||n==='Shop floor.001'){
+      // Only extend the sales floor. The tiles recessed beneath the timber
+      // must stay registered to the original joint at row 25.
+      const seam=-25*.305,front=6*.305;
+      for(const mesh of obj.children){
+        const v=mesh.geometry.attributes.position;
+        for(let i=0;i<v.count;i++){
+          const z=v.getZ(i);
+          if(z>seam)v.setZ(i,z+2.15*(z-seam)/(front-seam));
+        }
+        v.needsUpdate=true;
+        mesh.geometry.computeBoundingBox();
+        mesh.geometry.computeBoundingSphere();
+      }
+    }
+    if(['Subfloor','Drop ceiling','Acoustic panels','End return'].includes(n)){
+      const length={Subfloor:11.7,'Drop ceiling':11.6,'Acoustic panels':11.6,'End return':2.29}[n];
       q.z+=1.075;obj.scale.z*=(length+2.15)/length;
     }
   }
@@ -244,7 +259,7 @@ export class Freight {
     this.boxes=[['cart'],['green'],['green',1],['board',0,-1],['board',0,1]]
       .map(([site,level=0,slot=0])=>({site,level,slot,spot:null}));
     this.squat=this.transfer=null;this.held='';this.raised=this.blocked=false;
-    this.steer=this.straightPause=this.detent=this.tilt=this.lift=this.roll=this.speed=0;
+    this.steer=this.detent=this.tilt=this.lift=this.roll=this.speed=0;
   }
   blocks(x,y,r){return this.boxes.some(b=>b.spot&&circle(b.spot,x,y,r))||circle(truck(this.green),x,y,r)||circle(pump(this.jack),x,y,r)||circle(deck(this.board),x,y,r);}
   tall(x,y,r){
@@ -411,28 +426,22 @@ export class Freight {
       const accel=(Math.abs(target)<Math.abs(this.speed)||target*this.speed<0?4:2)*h;
       this.speed+=Math.max(-accel,Math.min(accel,target-this.speed));
       const ds=this.speed*h;
-      // Rear steering. The tiller pivots around the pump. The fixed fork
-      // rollers can only travel along the direction of the forks.
-      const turn=green||Math.abs(right)<.08?0:3*h*Math.max(-1,Math.min(1,right));
-      let wheel=this.steer;
-      // Only counter-steering can cross centre. Pause there briefly for a manual release.
-      if(!turn)this.straightPause=0;
-      else if(this.straightPause>0)this.straightPause-=h;
-      else if(wheel*turn>0&&Math.abs(wheel)<=Math.abs(turn)+1e-9){
-        wheel=0;this.straightPause=.14;
-      }else wheel=Math.max(-1.38,Math.min(1.38,wheel-turn));
-      if(green)wheel=0;
-      const lateral=ds*Math.sin(wheel);
-      let da=green?-right*h*1.8:-lateral/1.24;
+      // Both trucks turn about the axle, independently of travel direction.
+      // The tiller can lead the forks but its resting angle never steers the load.
+      let da=-right*h*1.8;
+      // The runners constrain the forks until the pallet lifts or clears them.
+      if(!green&&da&&!this.raised&&hits(pump(q),deck(this.board))){
+        da=0;this.blocked=true;
+      }
+      const wheel=green?0:Math.max(-.32,Math.min(.32,this.steer+da*.6));
       // Give the player a moment to release steering when lined up with the aisle.
       if(green&&q.x>7.4&&q.y>10&&Math.abs(forward)<.04){
         const delta=Math.atan2(-Math.sin(q.a),Math.cos(q.a));
         if(this.detent>0){this.detent=da?Math.max(0,this.detent-h):0;da=0;}
         else if(delta*da>0&&Math.abs(delta)<=Math.abs(da)){da=delta;this.detent=.32;}
       }else this.detent=0;
-      if(!ds&&!da&&(green||wheel===this.steer))continue;
-      let next=green?offset({...q,a:q.a+da},ds):offset({...q,a:q.a+wheel+da/2},ds),board=this.board;
-      next.a=q.a+da;
+      if(!ds&&!da)continue;
+      let next=offset({...q,a:q.a+da},ds),board=this.board;
       const fixed=green?pump(this.jack):truck(this.green);
       if(!green){
         if(this.raised)board=offset(next,.87);
