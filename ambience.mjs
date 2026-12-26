@@ -1,3 +1,4 @@
+import {ui} from './language.mjs?v=33t';
 // The listener follows the worker. Shop coordinates are in metres.
 const tanks = [
   [7.05,8.4,2.72,6.42],  // Lobster tank
@@ -32,12 +33,12 @@ export function ambience(position,button) {
 
   function display() {
     button.setAttribute('aria-pressed',String(enabled));
-    button.textContent = enabled ? '聲音開' : '靜音';
+    ui(button,enabled ? '聲音開' : '靜音');
   }
   display();
   if (!Audio) {
     button.disabled = true;
-    button.textContent = '無聲音';
+    ui(button,'無聲音');
     return () => {};
   }
 

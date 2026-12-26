@@ -260,7 +260,7 @@ function fits(q,cases,pails){
 // Rolling constraint at the midpoint of the two pairs of fork rollers.
 // The tiller controls the path of the steering axle, not the deck centre.
 const wheelbase=1.7-(.33+.413)/2;
-export const jackLimit=80*Math.PI/180;
+export const jackLimit=Math.PI/4;
 function rollJack(q,travel,steer){
   if(!steer)return offset(q,travel);
   const yaw=-travel*Math.sin(steer)/wheelbase;
@@ -848,12 +848,12 @@ export class Ice {
     return f.freeFloor(x,y,r)&&!circle(this.caddy,x,y,r)&&!circle(this.bin,x,y,r)&&!f.blocks(x,y,r)&&!overlaps(f.cart,x,y,r)&&
       [this.spade,this.hook].every(t=>!t||Math.hypot(x-t.x,y-t.y)>.31);
   }
-  warning(i){
+  warning(i,translate=value=>value){
     if(!this.flowing(i))return "";
     const id=this.sites[i],w=this.water[id],n=Math.ceil(600-this.leak[i]);
-    if(!this.leaking(i))return w>=.82?tapNames[i]+' '+Math.floor(w*100)+'%':'';
+    if(!this.leaking(i))return w>=.82?translate(tapNames[i])+' '+Math.floor(w*100)+'%':'';
     const clock=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
-    return tapNames[i]+(id<0?' 缺桶 ':' 滿瀉 ')+(this.due[i]?'超時！快換桶':clock);
+    return [translate(tapNames[i]),translate(id<0?'缺桶':'滿瀉'),this.due[i]?translate('超時！快換桶'):clock].join(' ');
   }
   nearDrain(p){return drains.find(([x,y])=>Math.hypot(p.x-x,p.y-y)<.85);}
   get busy(){return !!this.basket||this.tool||this.bucket>=0;}

@@ -1,16 +1,18 @@
+import {ui,t,attribute as uiAttribute,localize,setupLanguage} from './language.mjs?v=33t';
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33s';
-import {jackLimit,palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33s';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33t';
+import {jackLimit,palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33t';
 import {rig} from './rig.mjs?v=33r';
-import {setupPhone} from './phone.mjs?v=33h';
+import {setupPhone} from './phone.mjs?v=33t';
 import {cutaway} from './walls.mjs?v=33g';
 import {Follow} from './follow.mjs?v=30';
 import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33r';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
-import { ambience } from './ambience.mjs?v=30';
+import { ambience } from './ambience.mjs?v=33t';
 
+const settings=setupLanguage();
 const host = document.querySelector('main');
 const status = document.querySelector('#status');
 const byId = id => document.getElementById(id);
@@ -125,7 +127,7 @@ async function model(path) {
     let received=0;
     const parts=await Promise.all(path.map(async url=>{
       const chunk=await download(url);
-      status.textContent='載入魚檔場景… '+(++received)+' / '+path.length;
+      ui(status,'載入魚檔場景… {0} / {1}',++received,path.length);
       return chunk;
     }));
     raw=new Uint8Array(parts.reduce((n,part)=>n+part.length,0));
@@ -353,7 +355,7 @@ async function main() {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .70;
   host.prepend(renderer.domElement);
-  renderer.domElement.setAttribute('aria-label', '可探索的魚部三維場景');
+  uiAttribute(renderer.domElement,'aria-label', '可探索的魚部三維場景');
 
   const scene = new T.Scene();
   scene.background = new T.Color('#151715');
@@ -380,7 +382,7 @@ async function main() {
     l.position.copy(pos(x,y,z));
     scene.add(l);
   }
-  status.textContent = '載入魚檔場景…';
+  ui(status,'載入魚檔場景…');
   const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=30'),model('./Trolley.glb?v=25')]);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
@@ -399,7 +401,7 @@ async function main() {
   });
   scene.add(geometry,live,cart);
   const updateWalls=cutaway(geometry);
-  status.textContent = '載入角色…';
+  ui(status,'載入角色…');
   const actor = new T.Group(),body=new T.Group(),jump=new Motion();
   const drawBaskets=portableBaskets(T,geometry,scene,freight);
   const drawTasks=taskProps(T,scene,parts);
@@ -471,7 +473,7 @@ async function main() {
   stations.weigh=scales[1];
   products.forEach((product,i)=>{
     const button=document.createElement('button');
-    button.innerHTML='<b>'+((i+1)%10)+'</b>'+product.name;
+    button.innerHTML='<b>'+((i+1)%10)+'</b>'+product.name;localize(button);
     button.onclick=()=>pressScale(i);
     scaleKeys.append(button);
   });
@@ -540,16 +542,16 @@ async function main() {
   const inside = () => actor.position.z < -6.65 || actor.position.x < .94;
 
   function updateTicket() {
-    byId('count').textContent = receipt.length + ' / ' + orders.length + ' 單';
+    ui(byId('count'),'{0} / {1} 單',receipt.length,orders.length);
     byId('sales').querySelector('b').textContent = money(total());
     document.querySelectorAll('#dots i').forEach((dot,i) => dot.classList.toggle('done', i < receipt.length));
     if (!current()) return;
-    byId('customer').textContent = current().customer;
-    byId('number').textContent = '客單 ' + String(receipt.length+1).padStart(2,'0');
-    byId('item').textContent = current().product.name;
-    byId('request').textContent = '要 ' + weight(current().target) + ' · ' + money(current().product.price) + '/kg';
+    ui(byId('customer'),current().customer);
+    ui(byId('number'),'客單 {0}',String(receipt.length+1).padStart(2,'0'));
+    ui(byId('item'),current().product.name);
+    ui(byId('request'),'要 {0} · {1}/kg',weight(current().target),money(current().product.price));
     byId('held').hidden = !selected || stage === 'pick';
-    if (selected) byId('held').textContent = (stage === 'deliver' ? '已包好 ' : '手上有 ') + selected.name + ' × ' + quantity;
+    if (selected) ui(byId('held'),stage==='deliver'?'已包好 {0} × {1}':'手上有 {0} × {1}', selected.name,quantity);
   }
 
   let nearBar='', nearby='', latch=0, gripStride=0;
@@ -591,7 +593,7 @@ async function main() {
           if(path.length&&cost<best){route=path;best=cost;}
         }
       }
-      if(!route.length)byId('hint').textContent='前面有嘢擋住，行近少少再試';
+      if(!route.length)ui(byId('hint'),'前面有嘢擋住，行近少少再試');
       return;
     }
     if(k==='i'){
@@ -631,7 +633,7 @@ async function main() {
         }
         route=walkRoute(actor.position,dest);
       }
-      if(!route.length)byId('hint').textContent='前面有嘢擋住，行近少少再試';
+      if(!route.length)ui(byId('hint'),'前面有嘢擋住，行近少少再試');
       return;
     }
     const ok=s.use(k==='c'?'basket':k,p);
@@ -651,9 +653,9 @@ async function main() {
       actor.rotation.y=Math.PI-Math.atan2(x-p.x,y-p.y);
     }
     updatePrompt();dirty=true;
-    if(!ok&&s.basket){byId('hint').textContent='呢度擺唔落紅籃，行開少少再試';return;}
+    if(!ok&&s.basket){ui(byId('hint'),'呢度擺唔落紅籃，行開少少再試');return;}
     if(!ok&&s.mopping)return;
-    if(!ok)byId('hint').textContent=s.bucket>=0?'附近有嘢擋住，移開少少再放':k==='r'?'行近有空位嘅檯邊':k==='v'?'行近水桶或黑色去水位':k==='h'?'行近鐵鈎或藍籃':'將藍籃拖到製冰櫃前，掛好鐵鈎';
+    if(!ok)ui(byId('hint'),s.bucket>=0?'附近有嘢擋住，移開少少再放':k==='r'?'行近有空位嘅檯邊':k==='v'?'行近水桶或黑色去水位':k==='h'?'行近鐵鈎或藍籃':'將藍籃拖到製冰櫃前，掛好鐵鈎');
   }
   function taskOptions(){
     const s=freight.ice,p=player(),opts=[];
@@ -720,7 +722,7 @@ async function main() {
     lastTask=key;
     byId('tasks').replaceChildren(...opts.map(([k,name])=>{
       const b=document.createElement('button');
-      b.innerHTML=name+' <kbd>'+k.toUpperCase()+'</kbd>';b.onclick=()=>k==='r'&&carrying()?loading('r'):taskKey(k);return b;
+      b.innerHTML=name+' <kbd>'+k.toUpperCase()+'</kbd>';localize(b);b.onclick=()=>k==='r'&&carrying()?loading('r'):taskKey(k);return b;
     }));
     byId('tasks').hidden=!opts.length;
     byId('moveKeys').hidden=busy()||driving();
@@ -756,7 +758,7 @@ async function main() {
       const site=key==='r'?'floor':support()||(carrying()?'floor':'');
       if(!site)return;
       if(!freight.moveBox(site,player(),boxStance,parts.boxes)){
-        byId('hint').textContent='呢度唔夠位，行開少少再試';return;
+        ui(byId('hint'),'呢度唔夠位，行開少少再試');return;
       }
       pushing=carrying()||busy();gripping=true;gripStride=.74;
       stopInput();route=[];
@@ -772,7 +774,7 @@ async function main() {
     const [key,label]=primary(nearBar,nearby);
     primaryKey=key;primaryLabel=label;
     tasks();
-    explore.textContent=inside()?'返出嚟':'入工作區';
+    ui(explore,inside()?'返出嚟':'入工作區');
     syncDrivePad();
     const held=driving()||carrying()||busy();
     explore.disabled=byId('face').disabled=held;
@@ -781,11 +783,11 @@ async function main() {
     byId('ticket').hidden=!showOrder;
     dirty=true;
     action.hidden=!key;
-    action.innerHTML=key?(label||next.action)+' <kbd>E</kbd>':'';
+    action.innerHTML=key?(label||next.action)+' <kbd>E</kbd>':'';localize(action);
     const jack=freight.held==='jack';
     cargo.hidden=jack?key==='grip':!!s.busy||!nearby||key==='b';
     cargo.disabled=false;
-    cargo.innerHTML=jack?'放手 <kbd>R</kbd>':'搬起紙箱 <kbd>B</kbd>';
+    cargo.innerHTML=jack?'放手 <kbd>R</kbd>':'搬起紙箱 <kbd>B</kbd>';localize(cargo);
     let hint='';
     if(!key||s.working||freight.squat)hint=label||'';
     else if(s.basket)hint='E 放低紅籃 · R 放地下';
@@ -807,7 +809,7 @@ async function main() {
       const id=s.nearBucket(player()),site=s.sites.indexOf(id);
       hint=(site>=0?tapNames[site]:'後備桶')+' · '+Math.floor(100*s.water[id])+'%';
     }
-    else if(key==='order')hint='已到'+next.name;
+    else if(key==='order')hint='已到{0}';
 
     if((freight.held==='green'||jack)&&!freight.blocked){
       const steering=touchMode?'左撥右轉 · 右撥左轉':'A 右轉 · D 左轉';
@@ -816,7 +818,7 @@ async function main() {
     if(touchMode&&driving()&&!cartBox.blocked&&!freight.blocked){
       hint=jack&&!freight.straight()?'滑返中間回軚':jack&&!freight.raised&&!freight.seated()?'對準卡板推到底':'';
     }
-    byId('hint').textContent=hint;
+    ui(byId('hint'),hint,next?.name);
   }
 
   const handset=new T.Mesh(new T.BoxGeometry(.078,.155,.013),new T.MeshStandardMaterial({color:0x10191c}));
@@ -888,7 +890,7 @@ async function main() {
     stick.hidden = !walking;
     syncDrivePad();
     byId('face').hidden = !walking && mode!=='face';
-    byId('face').textContent = mode === 'face' ? '返去行路' : '睇角色';
+    ui(byId('face'),mode === 'face' ? '返去行路' : '睇角色');
     byId('summary').hidden = mode !== 'done';
     byId('ticket').hidden = mode === 'done' || mode === 'face' || (atStation&&stage!=='deliver');
     panBag.visible=atStation&&stage==='weigh';
@@ -990,14 +992,14 @@ async function main() {
     for (const [i, button] of Array.from(fish.children).entries()) {
       button.setAttribute('aria-pressed', String(i === index));
     }
-    notice.textContent = selected.name + ' · 每件約 ' + selected.grams + ' g';
+    ui(notice,'{0} · 每件約 {1} g',selected.name,selected.grams);
     byId('confirm').disabled = false;
     dirty = true;
   }
 
   products.forEach((product,index) => {
     const button = document.createElement('button');
-    button.innerHTML = product.name + '<span>' + money(product.price) + '/kg</span>';
+    button.innerHTML= product.name + '<span>' + money(product.price) + '/kg</span>';localize(button);
     button.addEventListener('click', () => selectFish(index));
     fish.append(button);
   });
@@ -1015,15 +1017,17 @@ async function main() {
     panBag.rotation.y=portions.rotation.y=stations.weigh.facing;
     portions.position.copy(panBag.position);portions.position.y+=.025;
     portions.scale.setScalar(.74);
-    byId('scaleName').textContent=products[productKey]?.name||'請選擇貨品';
-    byId('scaleTotal').textContent=weight(grams())+(productKey<0?'':' · '+money(products[productKey].price*grams()/1000));
+    ui(byId('scaleName'),products[productKey]?.name||'請選擇貨品');
+    ui(byId('scaleTotal'),weight(grams())+(productKey<0?'':' · '+money(products[productKey].price*grams()/1000)));
     Array.from(scaleKeys.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===productKey)));
-    byId('quantity').textContent = quantity + ' 件';
-    byId('weight').textContent = weight(grams()) + ' · ' + money(bill());
+    ui(byId('quantity'),'{0} 件',quantity);
+    ui(byId('weight'),weight(grams()) + ' · ' + money(bill()));
     const keyed=products[productKey];
-    notice.textContent = !keyed?'撳貨品掣或數字鍵 1–9、0':keyed!==selected?'撳咗'+keyed.name+'，請改揀'+selected.name:
-      grams() === current().target ? '貨品同重量都啱，撳 E 貼標籤' :
-      (grams() < current().target ? '仲差 ' : '多咗 ') + Math.abs(grams()-current().target) + ' g';
+    const difference=grams()-current().target;
+    if(!keyed)ui(notice,'撳貨品掣或數字鍵 1–9、0');
+    else if(keyed!==selected)ui(notice,'撳咗{0}，請改揀{1}',keyed.name,selected.name);
+    else if(!difference)ui(notice,'貨品同重量都啱，撳 E 貼標籤');
+    else ui(notice,difference<0?'仲差 {0} g':'多咗 {0} g',Math.abs(difference));
     updateTicket();
     dirty = true;
   }
@@ -1037,23 +1041,23 @@ async function main() {
     setMode('station');
     fish.hidden = stage !== 'pick';
     byId('readout').hidden = stage !== 'weigh';
-    byId('stationTitle').textContent = stations[stage].action;
-    byId('cancel').textContent = stage === 'weigh' ? '返去揀魚' : '返回';
-    byId('confirm').textContent = {pick:'拎魚入袋', weigh:'貼標籤', deliver:'收錢交貨'}[stage]+(touchMode?'':'  [E]');
+    ui(byId('stationTitle'),stations[stage].action);
+    ui(byId('cancel'),stage === 'weigh' ? '返去揀魚' : '返回');
+    ui(byId('confirm'),'{0}{1}',{pick:'拎魚入袋', weigh:'貼標籤', deliver:'收錢交貨'}[stage],touchMode?'':'  [E]');
     byId('confirm').disabled = false;
     if (stage === 'pick') {
-      byId('stationTitle').textContent='揀魚　'+current().product.name+'　'+weight(current().target);
+      ui(byId('stationTitle'),'揀魚　{0}　{1}',current().product.name,weight(current().target));
       selected = null;
       for (const button of fish.children) button.setAttribute('aria-pressed','false');
-      notice.textContent = '撳冰檯上嘅魚，或者揀下面嘅魚名';
+      ui(notice,'撳冰檯上嘅魚，或者揀下面嘅魚名');
       byId('confirm').disabled = true;
     } else if (stage === 'weigh') {
       productKey=-1;
       actor.rotation.y=stations.weigh.facing;
-      byId('stationTitle').textContent=stations.weigh.name+'　客單　'+selected.name+'　'+weight(current().target);
+      ui(byId('stationTitle'),'{0}　客單　{1}　{2}',stations.weigh.name,selected.name,weight(current().target));
       showPortions();
     } else {
-      notice.textContent = current().customer + ' · ' + selected.name + ' ' + weight(grams()) + ' · ' + money(bill());
+      ui(notice,'{0} · {1} {2} · {3}',current().customer,selected.name,weight(grams()),money(bill()));
     }
   }
 
@@ -1070,7 +1074,7 @@ async function main() {
     const nearest=closestScale(rack);
     const legs=[walkRoute(actor.position,pickup),walkRoute(pickup,rack),nearest?.path||[]];
     if(legs.some(path=>!path.length)){
-      notice.textContent='有車擋住，請先騰空去掛袋位同電子磅嘅通道';return;
+      ui(notice,'有車擋住，請先騰空去掛袋位同電子磅嘅通道');return;
     }
     const piece=items[products.indexOf(selected)].children[0].clone();
     piece.position.set(0,0,0);piece.rotation.set(0,0,0);piece.scale.multiplyScalar(.75);
@@ -1119,21 +1123,21 @@ async function main() {
       loose.rotation.y=actor.rotation.y;
       if(s.phase===1&&s.time>.73)loose.position.lerp(sleeve.position.clone().add(new T.Vector3(0,-.24,0)),T.MathUtils.smoothstep(s.time,.73,1.16));
     }
-    byId('held').textContent=['伸手拎'+selected.name,'攞袋裝魚','拎去電子磅'][s.phase];
+    ui(byId('held'),['伸手拎{0}','攞袋裝魚','拎去電子磅'][s.phase],selected.name);
   }
 
   function confirm() {
     if (mode !== 'station' || !selected) return;
     if (stage === 'pick') {
       if (selected !== current().product) {
-        notice.textContent = '呢款係' + selected.name + '，客人要' + current().product.name + '。再揀過。';
+        ui(notice,'呢款係{0}，客人要{1}。再揀過。',selected.name,current().product.name);
         return;
       }
       return beginService();
     } else if (stage === 'weigh') {
-      if(products[productKey]!==selected){notice.textContent='請撳「'+selected.name+'」';return;}
+      if(products[productKey]!==selected){ui(notice,'請撳「{0}」',selected.name);return;}
       if (grams() !== current().target) {
-        notice.textContent = '要 ' + weight(current().target) + '，請加減件數。';
+        ui(notice,'要 {0}，請加減件數。',weight(current().target));
         return;
       }
       contents.clear();
@@ -1150,10 +1154,10 @@ async function main() {
       selected = null;
       if (!current()) {
         setMode('done');
-        byId('result').textContent = '完成 ' + receipt.length + ' 張客單 · 營業額 ' + money(total()) + ' · 換桶超時 ' + freight.ice.missed + ' 次';
+        ui(byId('result'),'完成 {0} 張客單 · 營業額 {1} · 換桶超時 {2} 次',receipt.length,money(total()),freight.ice.missed);
         byId('receipt').replaceChildren(...receipt.map(entry => {
           const row = document.createElement('li');
-          row.innerHTML = '<span>' + entry.name + '</span><strong>' + money(entry.price) + '</strong>';
+          row.innerHTML= '<span>' + entry.name + '</span><strong>' + money(entry.price) + '</strong>';localize(row);
           return row;
         }));
         return;
@@ -1190,7 +1194,7 @@ async function main() {
     if(driving()||inReach())return toggleGrip();
     if(stage==='weigh'){
       const nearest=closestScale(actor.position);
-      if(!nearest){byId('hint').textContent='去電子磅條路有嘢擋住';return;}
+      if(!nearest){ui(byId('hint'),'去電子磅條路有嘢擋住');return;}
       stations.weigh=nearest.station;updatePrompt();
     }
     if (inStationRange()) return openStation();
@@ -1199,7 +1203,7 @@ async function main() {
     if(flying()||busy())return;
     stopInput();
     route = walkRoute(actor.position,inside() ? pos(4.6,3.2,0) : pos(.12,2.44,0));
-    if (!route.length) byId('hint').textContent='條路唔通，試吓推開架車';
+    if (!route.length) ui(byId('hint'),'條路唔通，試吓推開架車');
   });
   action.addEventListener('click', interact);
   byId('confirm').addEventListener('click', confirm);
@@ -1215,16 +1219,16 @@ async function main() {
     else await document.documentElement.requestFullscreen?.();
   });
   document.addEventListener('fullscreenchange', () => {
-    byId('fullscreen').textContent = document.fullscreenElement ? '退出全螢幕' : '全螢幕';
+    ui(byId('fullscreen'),document.fullscreenElement ? '退出全螢幕' : '全螢幕');
   });
 
   // Hover turns the view without taking ownership of the cursor.
   const coarse=matchMedia('(pointer:coarse)');
-  const help=byId('help'), normalHelp=help.textContent;
+  const help=byId('help'), normalHelp='WASD 行路 · Shift 跑 · 空白鍵跳 · E 互動 · I 帶路 · P 手機';
   let touchMode=coarse.matches, dragLook=false, lastMouse=null;
   function cameraHelp(){
     const text=phone.reading?'WASD 行路 · P 收起手機':normalHelp;
-    help.textContent=text+(dragLook?' · 左掣拖鏡 · Esc 自由轉鏡':' · Esc 左掣拖鏡');
+    ui(help,text+(dragLook?' · 左掣拖鏡 · Esc 自由轉鏡':' · Esc 左掣拖鏡'));
     gl.style.cursor=dragLook&&!touchMode&&mode==='walk'?'grab':'';
   }
   function toggleCamera(){
@@ -1267,6 +1271,7 @@ async function main() {
 
   const arrows = {ArrowUp:'w', ArrowDown:'s', ArrowLeft:'a', ArrowRight:'d'};
   window.addEventListener('keydown', event => {
+    if(settings.open||event.target===byId('settingsButton')&&['Enter',' '].includes(event.key))return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = arrows[event.key] ?? event.key.toLowerCase();
     if(event.target!==byId('code')&&!flying()&&!busy()&&!driving()&&!carrying()&&!bagInHand()&&key==='p'&&!event.repeat&&(mode==='walk'||phone.reading)){event.preventDefault();phone.toggle();return;}
@@ -1347,21 +1352,25 @@ async function main() {
     dirty = true;
   }
 
+  byId('settingsButton').addEventListener('click',()=>{stopInput();lastMouse=null;});
+  settings.addEventListener('close',()=>{syncDrivePad();dirty=true;});
   window.addEventListener('blur', () => { stopInput(); route = []; lastMouse = null; });
   function showRail(rail,value){
     const percent=Math.round(value*100);
-    rail.style.setProperty('--pos',(50+percent/2)+'%');
+    // Keep the pallet tiller between the two end stops.
+    const span=rail===steering&&freight.held==='jack'?40:50;
+    rail.style.setProperty('--pos',(50+percent*span/100)+'%');
     rail.setAttribute('aria-valuenow',rail===travel?-percent:percent);
     const label=rail.querySelector(value<0?'span:first-child':'span:last-child').textContent;
-    rail.setAttribute('aria-valuetext',percent?label+' '+Math.abs(percent)+'%':rail===travel?'停':'直行');
+    rail.setAttribute('aria-valuetext',percent?label+' '+Math.abs(percent)+'%':t(rail===travel?'停':'直行'));
   }
   function syncDrivePad(){
     const active=mode==='walk'&&driving();
     document.documentElement.classList.toggle('driving',active);
     if(!active)return;
     const cart=cartBox.held;
-    steering.firstElementChild.textContent=cart?'左轉':'右轉';
-    steering.lastElementChild.textContent=cart?'右轉':'左轉';
+    ui(steering.firstElementChild,cart?'左轉':'右轉');
+    ui(steering.lastElementChild,cart?'右轉':'左轉');
     if(!fingers.has(travel))showRail(travel,0);
     if(!fingers.has(steering))showRail(steering,freight.held==='jack'?-(steerTarget??freight.steer)/jackLimit:0);
   }
@@ -1369,10 +1378,20 @@ async function main() {
   // pointer must leave the other axis and any camera drag alone.
   for(const rail of [travel,steering]){
     const vertical=rail===travel;
+    let grabOffset=0;
     function slide(e){
       if(fingers.get(rail)!==e.pointerId)return;
       const r=rail.querySelector('i').getBoundingClientRect();
-      const raw=2*(vertical?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width)-1;
+      const jack=!vertical&&freight.held==='jack';
+      const extent=vertical?r.height/2:r.width*(jack?.4:.5);
+      const distance=vertical?e.clientY-r.top-r.height/2:e.clientX-r.left-r.width/2;
+      if(e.type==='pointerdown'){
+        const pos=parseFloat(rail.style.getPropertyValue('--pos')||'50');
+        const delta=distance-(pos-50)*(vertical?r.height:r.width)/100;
+        // A tap on the centre mark always straightens a turned jack.
+        grabOffset=!vertical&&Math.abs(delta)<24&&!(jack&&pos!==50&&Math.abs(distance)<8)?delta:0;
+      }
+      const raw=(distance-grabOffset)/extent;
       const value=Math.abs(raw)<.11?0:T.MathUtils.clamp(raw,-1,1);
       if(vertical)input.y=value;
       else if(freight.held==='jack')steerTarget=-value*jackLimit;
@@ -1664,7 +1683,7 @@ async function main() {
       }
     }
     if(!ice.pull(player(),dt,{x,y:-z})){
-      actor.position.set(x,0,z);route=[];byId('hint').textContent=(ice.mopping?'黃車':'藍籃')+'頂住咗，退半步再轉彎';return false;
+      actor.position.set(x,0,z);route=[];ui(byId('hint'),(ice.mopping?'黃車':'藍籃')+'頂住咗，退半步再轉彎');return false;
     }
     if (Math.hypot(actor.position.x-x,actor.position.z-z)<.00005) {
       route = [];
@@ -1691,6 +1710,10 @@ async function main() {
   function tick(now) {
     const dt = Math.min((now-previous)*.001,.06);
     previous = now;
+    if(settings.open){
+      if(dirty){placeCamera();renderer.render(scene,camera);dirty=false;}
+      requestAnimationFrame(tick);return;
+    }
     const latching = latch > 0;
     if (driving() || route.length) follow.basis(yaw,0,0);
     const active=!phone.open&&(lift===0||phone.reading)&&mode==='walk',ice=freight.ice;
@@ -1713,7 +1736,7 @@ async function main() {
         shadow.material.opacity=.26/(1+Math.max(0,jump.feet-floor)*2);
         dirty=true;lastDrops=now;
       }
-      const warns=taps.map(([x,y],i)=>Math.hypot(actor.position.x-x,actor.position.z+y)<1.6?ice.warning(i):'').filter(Boolean).join('\n');
+      const warns=taps.map(([x,y],i)=>Math.hypot(actor.position.x-x,actor.position.z+y)<1.6?ice.warning(i,t):'').filter(Boolean).join('\n');
       const alert=byId('waterAlert');alert.hidden=!warns;
       if(warns&&alert.textContent!==warns)alert.textContent=warns;
     }
@@ -1791,6 +1814,6 @@ async function main() {
 
 main().catch(error => {
   console.error(error);
-  status.textContent = '載入失敗，請重新整理。' + (error.message.startsWith('HTTP') ? ' ' + error.message : '');
+  ui(status,'載入失敗，請重新整理。{0}',(error.message.startsWith('HTTP') ? ' ' + error.message : ''));
   status.dataset.error = error.message;
 });

@@ -153,16 +153,22 @@ html.reading #phone{color:#132a29;background:#ffc363}
 #drivePad{display:none;position:absolute;inset:0;pointer-events:none}
 html.touch.driving #drivePad{display:block}
 html.touch.driving #stick,html.touch.driving #moveKeys{display:none}
-html.touch.driving #controls{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 70px);max-width:calc(100% - 108px)}
+html.touch.driving #controls{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 104px);max-width:calc(100% - 108px)}
 html.touch.driving #controls button{min-height:42px;min-width:108px;padding:8px 12px;font-size:15px}
 .rail{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:6px;background:#082829e8;border:1px solid #d4ede588;border-radius:28px;box-shadow:0 3px 12px #04161355;touch-action:none;pointer-events:auto;-webkit-touch-callout:none;cursor:grab;color:var(--cream);font-size:14px;font-weight:750;line-height:1}
 .rail:focus-visible,.rail.active{outline:2px solid var(--orange);outline-offset:2px}
 #travel{flex-direction:column;left:max(18px,env(safe-area-inset-left));width:56px;height:clamp(148px,47dvh,224px);padding:13px 0}
-#steering{right:max(14px,env(safe-area-inset-right));width:clamp(184px,33vw,244px);height:56px;padding:0 14px}
+#steering{right:max(14px,env(safe-area-inset-right));width:min(418px, max(260px,49vw),calc(100vw - 112px - env(safe-area-inset-left) - env(safe-area-inset-right)));height:88px;padding:0 34px;border-radius:24px}
+#steering span{position:absolute;top:8px;font-size:13px}
+#steering span:first-child{left:20px}
+#steering span:last-child{right:20px}
+#steering i{margin:22px 0 0;height:8px}
+#steering.rail i:after{width:48px;height:48px;border-radius:20px}
+#steering.rail i:before{height:34px}
 .rail>*{pointer-events:none}
 .rail i{position:relative;flex:1;background:#789793;border-radius:6px;box-shadow:0 0 0 2px #031a1c}
 #travel i{width:6px;margin:18px 0}
-#steering i{height:6px;margin:0 17px}
+
 .rail i:before,.rail i:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:16px}
 .rail i:before{width:28px;height:2px;background:#e3f0de}
 #steering i:before{width:2px;height:28px}
@@ -171,6 +177,53 @@ html.touch.driving #controls button{min-height:42px;min-width:108px;padding:8px 
 #steering i:after{left:var(--pos,50%);transform:translate(-50%,-50%) rotate(90deg)}
 .rail.active i:after{background-color:#ffcf72}
 @media(max-height:380px){html.touch.driving #controls{grid-template-columns:auto auto}html.touch.driving #hint{grid-column:1/-1}}
+#settingsButton{display:flex;align-items:center;gap:6px;justify-content:center}
+#settings{width:min(330px,92vw);padding:20px 22px 24px;border:1px solid #587674;border-radius:18px;background:#102d2e;color:#fff6da;box-shadow:0 18px 64px #0007}
+#settings::backdrop{background:#0316169c}
+#settings form,#settings [data-language]{display:flex;align-items:center;justify-content:space-between}
+#settings form button{border:none;border-radius:50%;padding:0;width:36px;height:36px;font-size:24px}
+#settings h2{margin:0;font-size:21px}
+#languageTitle{margin:18px 0 10px;color:#b2d3cf;font-size:14px}
+#settings [data-language]{width:100%;min-height:52px;margin-top:8px;font-size:16px}
+#settings [aria-pressed=true]{border-color:var(--orange);color:var(--orange);background:#293d36}
+#settings [aria-pressed=true]:after{content:"✓";font-size:20px}
+html:lang(en) h1{letter-spacing:0}
+html:lang(en) #fish button,html:lang(en) #scaleKeys button{white-space:normal;overflow-wrap:anywhere;line-height:1.1}
+html:lang(en) #scaleKeys{grid-template-columns:repeat(5,minmax(0,1fr))}
+html:lang(en) #scaleKeys button{font-size:clamp(11px,1.1vw,15px)}
+html:lang(en) #ticket strong{font-size:clamp(16px,2vw,21px)}
+html:lang(en) #ticket{max-width:min(340px,83vw)}
+html:lang(en) #controls button{white-space:normal;max-width:100%;min-width:0}
+@media(max-width:1120px){
+ #settingsButton span{display:none}
+ #settingsButton{width:38px;padding:0}
+ nav{flex-wrap:wrap;justify-content:flex-end}
+ header{flex-wrap:wrap;gap:7px;padding:6px 10px}
+ nav button{padding:7px 8px;font-size:13px}
+}
+@media(max-width:920px){
+ #dots{display:none}
+ html:lang(en) h1{font-size:16px}
+ html:lang(en) #sales,html:lang(en) #progress{font-size:12px}
+ nav{gap:4px}
+ nav button{font-size:12px;padding:7px 6px}
+}
+@media(max-width:520px){
+ header{padding:6px}
+ nav{width:100%}
+ nav button{flex:1 1 auto;padding:7px 3px}
+ #settingsButton{flex:0 0 32px}
+ #sales{margin-left:auto}
+ html:lang(en) #fish button{font-size:11px}
+ html:lang(en) #sound{min-width:0}
+ html:lang(en) nav button{font-size:clamp(10px,2.9vw,12px)}
+ html:lang(en) #codes{font-size:11px}
+}
+@media(max-height:440px){
+ html.touch.driving #controls{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:min(340px,calc(100vw - 112px))}
+ html.touch.driving #hint{flex-basis:100%;max-width:fit-content}
+ html:lang(en) #scaleKeys button{font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -178,8 +231,16 @@ html.touch.driving #controls button{min-height:42px;min-width:108px;padding:8px 
   <h1>魚部<span>開檔</span></h1>
   <div id="progress"><span id="count">0 / 3 單</span><span id="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   <div id="sales">營業額<b>$0.00</b></div>
-  <nav><button id="phone" title="手機 (P)" hidden>手機</button><button id="sound" aria-pressed="true" aria-label="環境聲">聲音開</button><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button></nav>
+  <nav><button id="phone" title="手機 (P)" hidden>手機</button><button id="sound" aria-pressed="true" aria-label="環境聲">聲音開</button><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button><button id="settingsButton" aria-haspopup="dialog" aria-label="遊戲設定" title="遊戲設定"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/></svg><span>設定</span></button></nav>
 </header>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog"><h2 id="settingsTitle">遊戲設定</h2><button aria-label="關閉設定">×</button></form>
+  <div id="languageTitle">語言</div>
+  <div role="group" aria-labelledby="languageTitle">
+    <button data-language="zh-HK" lang="zh-HK">繁中（香港）</button>
+    <button data-language="en" lang="en">English</button>
+  </div>
+</dialog>
 <dialog id="mobile" aria-labelledby="phoneTitle">
   <div class="top"><b id="phoneTitle">手機</b><button id="dismiss" aria-label="收起手機">×</button></div>
   <div class="phoneModes"><button id="readWalk">行住睇</button></div>
@@ -234,6 +295,6 @@ html.touch.driving #controls button{min-height:42px;min-width:108px;padding:8px 
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=33s"></script>
+<script type="module" src="./viewer.mjs?v=33t"></script>
 </body>
 </html>

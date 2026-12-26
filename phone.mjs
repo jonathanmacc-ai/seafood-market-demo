@@ -1,15 +1,16 @@
+import {ui} from './language.mjs?v=33t';
 export function setupPhone(canvas,sound,choose,raise,stopLeaks) {
   const el=id=>document.getElementById(id);
   const dialog=el('mobile'),button=el('phone'),rec=el('record'),stop=el('stop'),status=el('phoneNote'),
     preview=el('clip'),save=el('download'),input=el('code'),submit=el('applyCode');
   let video,url,timer,loading=false;
   const available=!!(canvas.captureStream&&window.MediaRecorder);
-  if(!available){rec.disabled=true;rec.textContent='瀏覽器未支援錄影';}
+  if(!available){rec.disabled=true;ui(rec,'瀏覽器未支援錄影');}
   let reading=false;
   function walk(next){
     if(loading)return;
     reading=next;
-    button.textContent=next?'收起':'手機';
+    ui(button,next?'收起':'手機');
     document.documentElement.classList.toggle('reading',!!next);
     if(dialog.open)dialog.close();
     raise(!!next);
@@ -31,16 +32,16 @@ export function setupPhone(canvas,sound,choose,raise,stopLeaks) {
     const code=['LU','Chen','Kumar'].find(name=>name.toLowerCase()===input.value.toLowerCase());
     if(loading)return;
     if(input.value.toLowerCase()==='no water'){
-      stopLeaks();input.value='';status.textContent='設定已儲存';dialog.close();return;
+      stopLeaks();input.value='';ui(status,'設定已儲存');dialog.close();return;
     }
-    if(!code){status.textContent='角色碼無效，請核對串法。';input.select();return;}
+    if(!code){ui(status,'角色碼無效，請核對串法。');input.select();return;}
     loading=true;submit.disabled=rec.disabled=true;
-    status.textContent='載入角色中…';
+    ui(status,'載入角色中…');
     try {
       await choose(code);
-      status.textContent='已切換至 '+code;
+      ui(status,'已切換至 {0}',code);
       input.value='';input.blur();
-    } catch(err){console.error(err);status.textContent='載入失敗，請再試。';}
+    } catch(err){console.error(err);ui(status,'載入失敗，請再試。');}
     finally{loading=submit.disabled=false;rec.disabled=!available;}
   };
   function finish(){
@@ -71,8 +72,8 @@ export function setupPhone(canvas,sound,choose,raise,stopLeaks) {
           preview.src=save.href=url;
           save.download='Market-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm');
           save.hidden=preview.hidden=false;
-          status.textContent='錄影完成，請下載儲存。';
-        }else status.textContent='未能錄影，請再試。';
+          ui(status,'錄影完成，請下載儲存。');
+        }else ui(status,'未能錄影，請再試。');
         if(!button.hidden&&!dialog.open)toggle();
       };
       recorder.start(1000);
@@ -81,10 +82,10 @@ export function setupPhone(canvas,sound,choose,raise,stopLeaks) {
       const start=performance.now();
       const counter=()=>{
         const t=Math.floor((performance.now()-start)/1000);
-        stop.textContent='■  停止  '+[Math.floor(t/60),t%60].map(i=>String(i).padStart(2,'0')).join(':');
+        ui(stop,'■  停止  {0}',[Math.floor(t/60),t%60].map(i=>String(i).padStart(2,'0')).join(':'));
       };
       stop.hidden=false;counter();timer=setInterval(counter,500);
-    } catch(e){clean();status.textContent='瀏覽器未能啟動錄影。';}
+    } catch(e){clean();ui(status,'瀏覽器未能啟動錄影。');}
   };
   return {toggle,finish,walk,get reading(){return reading;},get recording(){return !!video;},get open(){return dialog.open;}};
 }
