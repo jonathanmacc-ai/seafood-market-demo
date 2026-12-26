@@ -2,17 +2,26 @@
 // Both the web game and the Unreal converter read the same original GLB.
 export function tankFish(T,shop){
   const shell=shop.getObjectByName('Fish tank');
-  // Recess the solid insert behind the aquarium glass so that there is water
-  // depth for the fish to turn. Keep its rear face in the original position.
-  shell.position.z=-7.405;
-  shell.scale.z=.205/.57;
-  // Continue the tank lining to the front rim on both sides and the base.
+  // The staff-side slot looks through to the very same school as the front.
   const lining=shell.children[0].material;
-  for(const [x,y,width,height] of [[2.171,.52,.042,.78],[6.229,.52,.042,.78],[4.2,.15,4.08,.12],[4.2,.878,4.08,.073]]){
-    const panel=new T.Mesh(new T.BoxGeometry(width,height,.744),lining);
-    panel.position.set(x,y,-6.834);
-    shop.add(panel);
+  shell.removeFromParent();
+  const sheet=(x,y,z,w,h,d,mat)=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
+    mesh.position.set(x,y,-z);shop.add(mesh);
+  };
+  const panel=shop.getObjectByName('Counter panels').children[0].material;
+  for(const child of [...shop.children]){
+    if(/^Counter panels|^Service panel handle/.test(child.name))child.removeFromParent();
   }
+  for(const [x,y,width,height] of [[2.171,.52,.042,.78],[6.229,.52,.042,.78],[4.2,.15,4.08,.12],[4.2,.878,4.08,.073]])
+    sheet(x,y,7.04,width,height,1.16,lining);
+  for(const [lo,hi] of [[.09,.483],[.703,.91]]){
+    sheet(4.21,(lo+hi)/2,7.58,4.08,hi-lo,.07,lining);
+    for(let i=0;i<5;i++)sheet(2.58+.816*i,(lo+hi)/2,7.632,.807,hi-lo,.029,panel);
+  }
+  for(const h of [.48,.707])sheet(4.21,h,7.64,4.08,.019,.035,shop.shopMaterials[33]);
+  for(const x of [2.19,4.21,6.23])sheet(x,.593,7.626,.043,.218,.049,shop.shopMaterials[48]);
+  sheet(4.21,.593,7.61,4.04,.21,.008,shop.getObjectByName('Tank glass').children[0].material);
   const live=new T.Group();
   const batches=new Map();
   const v=new T.Vector3(),n=new T.Vector3();

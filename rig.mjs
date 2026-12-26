@@ -1,4 +1,4 @@
-import {pushPose} from './trolley.mjs?v=32';
+import {pushPose} from './trolley.mjs?v=33k';
 export function rig(T,worker,metres) {
   const clip=worker.animations.find(c=>c.name==='Walking')??worker.animations[0];
   const mixer=new T.AnimationMixer(worker);
@@ -62,8 +62,41 @@ export function rig(T,worker,metres) {
     }
     push.relaxRight();
   };
+  // Author these once in actor space so that all three skeletons share the poses.
+  const poses=[0,1,2].map(i=>{
+    stand();
+    const bone=name=>worker.getObjectByName('mixamorig:'+name);
+    function rotate(name,x,z=0){
+      const b=bone(name),q=b.parent.getWorldQuaternion(new T.Quaternion());
+      b.quaternion.premultiply(q.clone().invert().multiply(
+        new T.Quaternion().setFromEuler(new T.Euler(x,0,z))).multiply(q));
+    }
+    const hip=bone('Hips'),p=hip.getWorldPosition(new T.Vector3());
+    p.y-=[.018,.025,.104][i];hip.position.copy(hip.parent.worldToLocal(p));
+    rotate('Spine',[.14,.09,.25][i],[.025,-.025,.064][i]);
+    for(const side of ['Left','Right']){
+      const sign=side==='Left'?1:-1;
+      const [thigh,knee,arm]=i===2?[-.51,1.03,-.39]:
+        (sign>0?[[ -1.06,1.19,.52],[-.48,.60,.18]]:[[.21,.79,-.86],[-.18,.72,-.52]])[i];
+      rotate(side+'UpLeg',thigh,-sign*(i===2?.07:.038));
+      rotate(side+'Leg',knee);
+      rotate(side+'Foot',-(thigh+knee)*(i===2?1:.6));
+      rotate(side+'Arm',arm,sign*[.19,.44,.42][i]);
+      rotate(side+'ForeArm',i===2?-.21:-.49);
+    }
+    return snapshot();
+  });
+  const tempQ=new T.Quaternion(),tempP=new T.Vector3();
+  function motion(i,j,t,amount){
+    if(!amount)return;
+    for(let k=0;k<joints.length;k++){
+      const [b,q,p]=poses[i][k],end=poses[j][k];
+      b.quaternion.slerp(tempQ.copy(q).slerp(end[1],t),amount);
+      b.position.lerp(tempP.copy(p).lerp(end[2],t),amount);
+    }
+  }
   stand();
-  return {worker,clip,mixer,walk,oppositeStep,stand,gait,push,hand:worker.getObjectByName('mixamorig:RightHand')};
+  return {motion,worker,clip,mixer,walk,oppositeStep,stand,gait,push,hand:worker.getObjectByName('mixamorig:RightHand')};
 }
 
 // The original Chen scan joined each resting mitten to the jeans. Split the

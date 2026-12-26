@@ -6,18 +6,27 @@ const groups = [
   [[-1.35,-1.01,0,9.68], 'Left wall|left wall|Conduit|Decoration|Red decoration|Dispenser|Handset screen|Outlet|Phone|Service handset|Wash poster|Hand basin|Basin lid|Tap'],
   [[-1.24,4.99,9.23,9.74], 'Rear wall|back wall|Rinse wall|Door inset|Door window|Door pull|Service door frame|Swing door|Service door threshold|Steel seam|Scaler cable|Scaler motor|Blade|Cleaver handle'],
   [[8.33,8.55,0,11.18], 'Right wall|Right return|Lobster splashback|Wall panel line'],
-  [[.03,5.7,.04,.12], 'Left window|Entrance glazing trim|Glass partition frame|Glazing upright|Transom|Transom glass'],
-  [[-1.23,.06,-2,.38], 'End return|End wall'],
+  [[.03,5.1,-.61,-.53], 'Left window|Entrance glazing trim|Glass partition frame|Glazing upright|Transom|Transom glass'],
+  [[-1.23,.06,-4.15,.38], 'End return|End wall'],
   [[-1.23,-.39,.36,1.52], 'Maker return|Bagging ledge'],
   [[-1.23,-.81,7.44,9.61], 'Rear pier'],
-  [[-1.27,8.46,-2.4,-2.3], 'Grocery back'],
+  [[-1.27,8.46,-4.55,-4.45], 'Grocery back'],
   [[4.88,4.99,9.58,11.18], 'Rear return'],
   [[4.99,8.41,10.87,11.18], 'Rear storage wall|Storage door|Alarm'],
-  [[-1.22,-.80,6.09,6.23], 'Tiled divider']
+  [[-1.22,-.80,6.09,6.23], 'Tiled divider'],
+  [[1.68,1.79,.55,7.59],'Sign rail'],
+  [[2.07,6.31,6.66,6.79],'Sign rail.001'],
+  [[7.38,7.49,2.68,6.5],'Sign rail.002']
 ];
 export const bounds=groups.map(([box])=>box);
 const layer=new Map(groups.flatMap(([,names],i)=>names.split('|').map(name=>[name,i+1])));
 export function wallId(name) {
+  // Hide the relevant run of hanging price cards when it cuts across the camera.
+  if(name.startsWith('Price card.')||name.startsWith('Card back.')){
+    const n=Number(name.split('.')[1]);
+    if(n>=2)return n<=15?12:n<=26?13:14;
+  }
+  if(name.startsWith('Sign rail'))return layer.get(name)??0;
   const base=name.replace(/\.\d+$/,'');
   return ceiling.has(base)?-1:layer.get(base)??0;
 }

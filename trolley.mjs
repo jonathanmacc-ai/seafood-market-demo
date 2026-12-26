@@ -37,7 +37,7 @@ export function pushPose(T,worker) {
     bone.parent.getWorldQuaternion(parentQ).invert();
     from.copy(child.position).normalize().applyQuaternion(bone.quaternion);
     to.set(x,y,z).normalize();
-    if (worker.parent) to.applyQuaternion(worker.parent.quaternion);
+    if (worker.parent) to.applyQuaternion(worker.parent.getWorldQuaternion(new T.Quaternion()));
     to.applyQuaternion(parentQ);
     rot.setFromUnitVectors(from,to).multiply(bone.quaternion);
     bone.quaternion.slerp(rot,amount);
@@ -56,7 +56,7 @@ export function pushPose(T,worker) {
   worker.traverse(mesh=>{
     if(!mesh.isSkinnedMesh)return;
     const g=mesh.geometry, {position,skinIndex}=g.attributes;
-    const closed=position.clone();
+    const closed=position.clone(),phoneGrip=position.clone();
     let changed=false;
     for(const arm of arms){
       const roll=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),arm.sign*(chen ? Math.PI : -.82));
@@ -75,11 +75,12 @@ export function pushPose(T,worker) {
         v.set(v.x,.123+r*Math.sin(t),.043-r*Math.cos(t));
         v.applyQuaternion(inv).divideScalar(scale).applyMatrix4(back);
         closed.setXYZ(i,v.x,v.y,v.z);
+        if(arm.sign<0)phoneGrip.setXYZ(i,v.x,v.y,v.z);
         changed=true;
       }
     }
     if(changed){
-      g.morphAttributes.position=[closed];
+      g.morphAttributes.position=[closed,phoneGrip];
       mesh.updateMorphTargets();
       gloves.push(mesh);
     }
@@ -96,7 +97,10 @@ export function pushPose(T,worker) {
     aim(hand,end,.009,-.18,.024+(lower.z-.047)*.58,.8);
   }
   const push=(amount,handle=false,lift=0)=>{
-    for (const mesh of gloves) mesh.morphTargetInfluences[0]=handle?amount:0;
+    for (const mesh of gloves){
+      mesh.morphTargetInfluences[0]=handle?amount:0;
+      mesh.morphTargetInfluences[1]=0;
+    }
     if(!amount)return;
     for (const {arm,elbow,hand,sign,grip} of arms) {
       if (handle) {
@@ -114,7 +118,7 @@ export function pushPose(T,worker) {
         aim(arm,elbow,upper.x,upper.y,upper.z,amount);
         aim(elbow,hand,lower.x,lower.y,lower.z,amount);
         hand.parent.getWorldQuaternion(parentQ).invert();
-        if(worker.parent) parentQ.multiply(worker.parent.quaternion);
+        if(worker.parent) parentQ.multiply(worker.parent.getWorldQuaternion(new T.Quaternion()));
         hand.quaternion.slerp(parentQ.multiply(grip),amount);
         continue;
       }
@@ -130,19 +134,144 @@ export function pushPose(T,worker) {
     const turn=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,0,'YXZ'));
     bone.quaternion.premultiply(basis.clone().multiply(turn).multiply(basis.invert()));
   }
+  // The phone and wrist share a target in the worker's local frame.
+  // Tuck the right elbow by the ribs and keep the left arm in the walk cycle.
   push.phone=(amount=1)=>{
-    const {arm,elbow,hand}=arms[0];
-    aim(arm,elbow,.035,-.24,.175,amount);
-    aim(elbow,hand,-.12,.139,.235,amount);
-    aim(hand,worker.getObjectByName('mixamorig:LeftHandMiddle4'),-.04,.1,.057,amount);
-    const wrist=point(hand);
-    const delta=wrist.clone().add(new T.Vector3(-.044,.105,.045))
-      .sub(point(head)).sub(new T.Vector3(0,.101,.094));
-    const pitch=T.MathUtils.clamp(Math.atan2(-delta.y,Math.hypot(delta.x,delta.z))*.73,.34,.56)*amount;
-    const yaw=T.MathUtils.clamp(Math.atan2(delta.x,delta.z)*.74,-.23,.23)*amount;
-    nod(neck,pitch*.36,yaw*.36);
-    nod(head,pitch*.64,yaw*.64);
-    return wrist;
+    for(const m of gloves)m.morphTargetInfluences[1]=amount*.82;
+    const {arm,elbow,hand,sign}=arms[1];
+    nod(worker.getObjectByName('mixamorig:Spine'),.105*amount,-.045*amount);
+    nod(neck,.187*amount,-.086*amount);
+    nod(head,(chen?.43:.30)*amount,-.135*amount);
+    const shoulder=point(arm),e=point(elbow),w=point(hand);
+    const a=shoulder.distanceTo(e),b=e.distanceTo(w);
+    const centre=point(head).add(new T.Vector3(-.087,-.285,.326));
+    const hold=new T.Vector3(.049,.071,.079);
+    const target=centre.clone().sub(hold),d=target.sub(shoulder);
+    const l=T.MathUtils.clamp(d.length(),Math.abs(a-b)+.002,a+b-.002);d.normalize();
+    const pole=new T.Vector3(sign*.37,-1,-.6);
+    pole.addScaledVector(d,-pole.dot(d)).normalize();
+    const along=(l*l+a*a-b*b)/(2*l);
+    const upper=d.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+    const lower=d.multiplyScalar(l).sub(upper);
+    aim(arm,elbow,...upper.toArray(),amount);
+    aim(elbow,hand,...lower.toArray(),amount);
+    const tip=worker.getObjectByName('mixamorig:RightHandMiddle4');
+    aim(hand,tip,.056,.034,.13,amount);
+    return point(hand).addScaledVector(hold,amount);
+  };
+  // The pulling arm trails the hip. Keep the free hand clear of the knees.
+  push.tow=(weight,phase)=>{
+    nod(worker.getObjectByName('mixamorig:Spine'),.29+.28*weight,.19);
+    nod(neck,-.15-.12*weight,0);
+    const [left,right]=arms;
+    aim(right.arm,right.elbow,-.05,-.18,-.31,1);
+    aim(right.elbow,right.hand,-.02,-.18,-.25,1);
+    aim(right.hand,worker.getObjectByName('mixamorig:RightHandMiddle4'),0,-.09,-.12,1);
+    aim(left.arm,left.elbow,.085,-.22,.07+.12*phase,1);
+    aim(left.elbow,left.hand,.04,-.13,.24,1);
+    aim(left.hand,worker.getObjectByName('mixamorig:LeftHandMiddle4'),0,-.09,.12,1);
+  };
+  // Solve in metres so all outfits keep their boots planted and palms on the handles.
+  function reachJoint(root,mid,tip,target,pole){
+    const origin=point(root),joint=point(mid);
+    const a=origin.distanceTo(joint),b=joint.distanceTo(point(tip));
+    const d=target.clone().sub(origin);
+    const length=T.MathUtils.clamp(d.length(),Math.abs(a-b)+.0001,a+b-.0001);
+    d.normalize();
+    pole.addScaledVector(d,-pole.dot(d)).normalize();
+    const along=(length*length+a*a-b*b)/(2*length);
+    const upper=d.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+    const lower=d.multiplyScalar(length).sub(upper);
+    aim(root,mid,...upper.toArray(),1);
+    aim(mid,tip,...lower.toArray(),1);
+  }
+  const joint=name=>worker.getObjectByName('mixamorig:'+name);
+  const legs=['Left','Right'].map(side=>['UpLeg','Leg','Foot'].map(part=>joint(side+part)));
+  push.carton=({bend,grip,z,angle=0})=>{
+    if(bend>0){
+      const anchors=legs.map(([,,foot])=>[point(foot),foot.getWorldQuaternion(new T.Quaternion())]);
+      const hip=joint('Hips'),dest=point(hip);
+      dest.y-=.49*bend;dest.z-=.044*bend;
+      if(worker.parent)worker.parent.localToWorld(dest);
+      hip.position.copy(hip.parent.worldToLocal(dest));
+      legs.forEach(([thigh,knee,foot],i)=>{
+        const [target,orientation]=anchors[i];
+        reachJoint(thigh,knee,foot,target,new T.Vector3((i?-1:1)*.37,-.1,1));
+        foot.quaternion.copy(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation));
+      });
+      nod(joint('Spine'),1.105*bend,0);
+      nod(neck,-.39*bend,0);
+    }
+    const contact=Math.max(grip,Math.min(1,bend*1.6));
+    if(!contact)return;
+    for(const m of gloves)m.morphTargetInfluences[0]=grip*.95;
+    for(const {arm,elbow,hand,sign} of arms){
+      const rest=[arm,elbow,hand].map(j=>j.quaternion.clone());
+      const wrist=new T.Vector3(sign*(.025+.118*Math.cos(angle)+.055*(1-grip)),1.036-.721*bend,z-.096+sign*.118*Math.sin(angle));
+      reachJoint(arm,elbow,hand,wrist,new T.Vector3(sign*.75,-.58,-.78));
+      aim(hand,joint((sign>0?'Left':'Right')+'HandMiddle4'),-sign*.03,-.073,.101,1);
+      if(contact<1)[arm,elbow,hand].forEach((j,i)=>j.quaternion.slerp(rest[i],1-contact));
+    }
+  };
+  push.tray=width=>{
+    for(const {arm,elbow,hand,sign} of arms){
+      const wrist=new T.Vector3(sign*(width*.5+.019),1.105,.355);
+      reachJoint(arm,elbow,hand,wrist,new T.Vector3(sign*.75,-.56,-.52));
+      aim(hand,joint((sign>0?'Left':'Right')+'HandMiddle4'),-sign*.045,-.057,.089,1);
+    }
+  };
+  push.pick=(reach,wrap)=>{
+    nod(joint('Spine'),.07+.21*reach,0);
+    nod(neck,.21,.04);
+    for(const {arm,elbow,hand,sign} of arms){
+      if(sign>0&&!wrap)continue;
+      const wrist=sign<0?new T.Vector3(-.11+.09*wrap,1.20+.1*reach,.31+.39*reach):
+        new T.Vector3(.13,1.09,.4);
+      reachJoint(arm,elbow,hand,wrist,new T.Vector3(sign*.74,-.62,-.42));
+      aim(hand,joint((sign>0?'Left':'Right')+'HandMiddle4'),-.035*sign,-.065,.11,1);
+    }
+  };
+  push.mop=({low,high,bend,load,swing})=>{
+    nod(worker.getObjectByName('mixamorig:Spine'),.09+.23*bend+.09*load,.14*swing);
+    nod(neck,.19+.08*bend,.14*swing);
+    const top=new T.Vector3(...high),axis=new T.Vector3(...low).sub(top).normalize();
+    for(const m of gloves)m.morphTargetInfluences[0]=.93;
+    for(const {arm,elbow,hand,sign} of arms){
+      const palm=top.clone().addScaledVector(axis,sign===1?.32:0);
+      const s=point(arm),e=point(elbow),w=point(hand);
+      const a=e.distanceTo(s),b=w.distanceTo(e);
+      const grip=new T.Vector3(-sign*.053,-.026,.084);
+      const d=palm.sub(grip).sub(s);
+      const l=T.MathUtils.clamp(d.length(),Math.abs(a-b)+.001,a+b-.001);
+      d.normalize();
+      const pole=new T.Vector3(sign*.75,-.84,-.52);
+      pole.addScaledVector(d,-pole.dot(d)).normalize();
+      const along=(l*l+a*a-b*b)/(2*l);
+      const upper=d.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+      const lower=d.multiplyScalar(l).sub(upper);
+      aim(arm,elbow,...upper.toArray(),1);aim(elbow,hand,...lower.toArray(),1);
+      aim(hand,worker.getObjectByName('mixamorig:'+(sign>0?'Left':'Right')+'HandMiddle4'),...grip.toArray(),1);
+    }
+  };
+  push.pour=t=>{
+    nod(worker.getObjectByName('mixamorig:Spine'),.33*t,-.09*t);
+    nod(neck,.3*t,0);
+    const angle=1.85*t;
+    // Left glove holds the bail. Right palm supports the rising base.
+    for(const {arm,elbow,hand,sign} of arms){
+      const target=sign>0?new T.Vector3(.054,1.05,.355+.147*t):
+        new T.Vector3(-.132,.84-.232*Math.cos(angle),.346+.147*t-.232*Math.sin(angle));
+      const shoulder=point(arm),e=point(elbow),w=point(hand);
+      const a=e.distanceTo(shoulder),b=w.distanceTo(e),d=target.sub(shoulder);
+      const l=d.length();d.normalize();
+      const pole=new T.Vector3(sign,-.15,-.7);
+      pole.addScaledVector(d,-pole.dot(d)).normalize();
+      const along=(l*l+a*a-b*b)/(2*l);
+      const upper=d.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+      const lower=d.multiplyScalar(l).sub(upper);
+      aim(arm,elbow,...upper.toArray(),1);aim(elbow,hand,...lower.toArray(),1);
+      aim(hand,worker.getObjectByName('mixamorig:'+(sign>0?'Left':'Right')+'HandMiddle4'),-sign*.055,-.04,.08,1);
+    }
   };
   push.relaxRight=relaxRight;
   return push;
@@ -166,14 +295,14 @@ export function overlaps(q,x,y,r){
 export function cartFits(q,fixtures,pails){
   const c=Math.cos(q.a),s=Math.sin(q.a),C=Math.abs(c),S=Math.abs(s);
   const w=.26*C+.56*S,h=.56*C+.26*S;
-  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -1.79||q.y+h>10.87)return false;
+  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -3.94||q.y+h>10.87)return false;
   // Four separating axes. Do not use the enclosing AABB as a wall on a turn.
   for(const [l,r,b,t] of fixtures){
     if(q.x+w<=l||q.x-w>=r||q.y+h<=b||q.y-h>=t)continue;
     const x=q.x-(l+r)/2,y=q.y-(b+t)/2,u=(r-l)/2,v=(t-b)/2;
     if(Math.abs(x*c-y*s)<.26+u*C+v*S && Math.abs(x*s+y*c)<.56+u*S+v*C)return false;
   }
-  return !pails.some(([x,y])=>overlaps(q,x,y,.16));
+  return !pails.some(([x,y,r=.16])=>overlaps(q,x,y,r));
 }
 export function canGrip(q,x,y,clear){
   const [hx,hy]=localPoint(q,0,-.92);

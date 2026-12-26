@@ -1,25 +1,39 @@
-export function setupPhone(canvas,sound,choose,raise) {
+export function setupPhone(canvas,sound,choose,raise,stopLeaks) {
   const el=id=>document.getElementById(id);
   const dialog=el('mobile'),button=el('phone'),rec=el('record'),stop=el('stop'),status=el('phoneNote'),
     preview=el('clip'),save=el('download'),input=el('code'),submit=el('applyCode');
   let video,url,timer,loading=false;
   const available=!!(canvas.captureStream&&window.MediaRecorder);
   if(!available){rec.disabled=true;rec.textContent='瀏覽器未支援錄影';}
+  let reading=false;
+  function walk(next){
+    if(loading)return;
+    reading=next;
+    button.textContent=next?'收起':'手機';
+    document.documentElement.classList.toggle('reading',!!next);
+    if(dialog.open)dialog.close();
+    raise(!!next);
+  }
+  el('readWalk').onclick=()=>walk(true);
   function toggle(){
+    if(reading){walk(false);return;}
     if(dialog.open){dialog.close();return;}
     if(button.hidden)return;
     if(video){finish();return;}
     raise(true);input.value='';
     dialog.showModal();
   }
-  dialog.onclose=()=>{preview.pause();raise(false);};
+  dialog.onclose=()=>{preview.pause();if(!reading&&!dialog.open)raise(false);};
   button.onclick=toggle;
   el('dismiss').onclick=toggle;
   el('switcher').onsubmit=async e=>{
     e.preventDefault();
-    const code=input.value;
+    const code=['LU','Chen','Kumar'].find(name=>name.toLowerCase()===input.value.toLowerCase());
     if(loading)return;
-    if(!['LU','Chen','Kumar'].includes(code)){status.textContent='角色碼無效，請核對大小楷。';input.select();return;}
+    if(input.value.toLowerCase()==='no water'){
+      stopLeaks();input.value='';status.textContent='設定已儲存';dialog.close();return;
+    }
+    if(!code){status.textContent='角色碼無效，請核對串法。';input.select();return;}
     loading=true;submit.disabled=rec.disabled=true;
     status.textContent='載入角色中…';
     try {
@@ -72,5 +86,5 @@ export function setupPhone(canvas,sound,choose,raise) {
       stop.hidden=false;counter();timer=setInterval(counter,500);
     } catch(e){clean();status.textContent='瀏覽器未能啟動錄影。';}
   };
-  return {toggle,finish,get recording(){return !!video;},get open(){return dialog.open;}};
+  return {toggle,finish,walk,get reading(){return reading;},get recording(){return !!video;},get open(){return dialog.open;}};
 }
