@@ -1,12 +1,12 @@
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33p';
-import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33p';
-import {rig} from './rig.mjs?v=33p';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33q';
+import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33q';
+import {rig} from './rig.mjs?v=33q';
 import {setupPhone} from './phone.mjs?v=33h';
 import {cutaway} from './walls.mjs?v=33g';
 import {Follow} from './follow.mjs?v=30';
-import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33p';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33q';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=30';
@@ -261,11 +261,11 @@ const obstacles = [
   [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,-.80,6.09,6.23],[-1.22,-.54,6.23,7.32],[-1.22,.08,7.36,9.6],
   [.94,2.3,.6,7.08],[2.11,6.29,6.31,7.65],
   [.82,.95,1.62,1.78],[.82,.95,4.82,4.98],[.82,.95,6.02,6.18],
-  [2.47,4.96,8.8,9.6],[5.01,7.15,8.84,9.6],
-  [4.99,8.4,10.87,11.2],[6.55,6.85,4.95,5.29],[7,8.4,1.94,6.43],
+  [2.47,4.96,8.8,9.6],[5.01,7.165,8.84,9.535],
+  [4.99,8.4,11.11,11.21],[6.545,7.955,10.99,11.11],[6.55,6.85,4.95,5.29],[7,8.4,1.94,6.43],
   [6.44,7.26,2.1,3.89],[6.62,8.02,.96,1.96],[7.74,8.10,.4,.75],
   [-1.3,4.99,9.56,11.2],[5.04,5.64,8.5,9.1],
-  [1.46,2.52,9.26,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
+  [1.5,2.52,9.32,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
 
 ];
 const pails = [...taps,[],[-.58,5.86],
@@ -275,7 +275,7 @@ function canWalk(x,z,margin=.21) {
   return freeFloor(x,-z,margin,true) && !overlaps(cartBox,x,-z,margin) && !freight.tall(x,-z,margin);
 }
 function freeFloor(x,y,margin=.21,onFoot=false) {
-  if (x< -1 || x>8.18 || y< -3.73 || y>10.66) return false;
+  if (x-margin< -1.2 || x+margin>8.39 || y-margin< -3.94 || y+margin>11.11) return false;
   if (x>1.06 && x<2.11 && y>7.08 && y<7.64+margin && (y-7)*1.0576-(x-1.06)*.64<margin*Math.hypot(1.0576,.64)) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < margin*margin) &&
@@ -295,9 +295,18 @@ const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.63,6.02],[6.63,6.93],
   [6.63,8.04],[5.98,8.04],[4,8.04],[1.78,8.14],[1.23,7.71],[.48,7.51],
   [.22,6.92],[.12,5.8],[.12,4.23],[.12,2.15],[1.22,9.03],[2.12,8.7],
   [2.78,1.8],[2.67,1.31],[4.46,1.38],[5.24,1.65],[6.21,-1.53],[5.8,1.9],[6.1,4.5],
-  [1.16,9.1],[3.55,-2.68],[1.48,-2.68],[2.80,-2.44],[3.42,-1.37],[7.36,7.04],[7.39,8.94],[6.22,.32],[7.86,.28],[7.69,9.11],[7.88,9.34],[8.01,9.54],[7.99,10.13],[5.92,3.21],[5.94,3.97]]
+  [1.16,9.1],[3.55,-2.68],[1.48,-2.68],[2.80,-2.44],[3.42,-1.37],[7.36,7.04],[7.39,8.94],[6.22,.32],[7.86,.28],[7.69,9.11],[7.88,9.34],[8.01,9.54],[7.99,10.13],[7.54,9.87],[7.32,10.45],[6.18,10.45],[5.37,10.32],[5.92,3.21],[5.94,3.97]]
   .map(([x,y]) => pos(x,y,0));
 function walkRoute(start,end) {
+  // When towing from behind the tank, draw the rear wheels clear of its
+  // end post before turning into the staff aisle.
+  if(freight.ice.tool==='tow'&&start.z< -9.56&&start.x<7.8&&end.z> -9.5){
+    const elbow=pos(7.93,9.68,0);
+    if(clearPath(start,elbow)){
+      const tail=walkRoute(elbow,end);
+      if(tail.length)return [elbow,...tail];
+    }
+  }
   const bin=freight.ice.drag?pos(freight.ice.bin.x,freight.ice.bin.y,0):null;
   const clear=(a,b)=>{
     if(bin){
@@ -933,6 +942,10 @@ async function main() {
       actor.position.copy(pos(...freight.grip('jack'),0));
       pitch=-.61;yaw=-freight.jack.a;
     }
+    if(practice==='storage'){
+      actor.position.copy(pos(...freight.grip('green'),0));
+      pitch=-.84;yaw=-freight.green.a;
+    }
     if(practice==='green'){
       Object.assign(freight.green,{x:4.48,y:3.52,a:0});
       actor.position.copy(pos(...freight.grip('green'),0));
@@ -944,7 +957,7 @@ async function main() {
       yaw=-1.08;
     }
     actor.rotation.y = yaw + Math.PI;
-    if(practice==='jack')yaw+=.82;
+    if(practice==='jack'||practice==='storage')yaw+=.82;
     setMode('walk');
     // Optional close views use the same stock and release actions as normal play.
     if(practice==='carrybox'||practice==='carrybasket'){
@@ -1675,7 +1688,7 @@ async function main() {
       }
       const pack=freight.squat?.box||freight.handBox;
       const height=pack||ice.basket?posePush.carryHeight():undefined;
-      drawBaskets(ice,player(),height);freight.draw(parts,player(),height);
+      drawBaskets(ice,player(),height,posePush.apronFront);freight.draw(parts,player(),height);
       if(blending&&(pack||ice.basket)){
         const load=ice.basket?.g||parts.boxes[freight.boxes.indexOf(pack)];
         posePush.carry(load,ice.basket,freight.squat?freight.liftPose():undefined);

@@ -332,7 +332,8 @@ export function pushPose(T,worker) {
 export const parked=[7.63,8.15,7.46,8.58];
 const rear=.401, base=.911;
 export function newCart(){
-  return {x:7.89,y:8.02,a:0,v:0,steer:0,held:false,blocked:false,roll:[0,0,0,0]};
+  // Park closer to the right wall so the green truck can clear the tank.
+  return {x:8.055,y:8.02,a:0,v:0,steer:0,held:false,blocked:false,roll:[0,0,0,0]};
 }
 export function localPoint(q,right,forward){
   const c=Math.cos(q.a),s=Math.sin(q.a);
@@ -345,7 +346,7 @@ export function overlaps(q,x,y,r){
 export function cartFits(q,fixtures,pails){
   const c=Math.cos(q.a),s=Math.sin(q.a),C=Math.abs(c),S=Math.abs(s);
   const w=.26*C+.56*S,h=.56*C+.26*S;
-  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -3.94||q.y+h>10.87)return false;
+  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -3.94||q.y+h>11.11)return false;
   // Four separating axes. Do not use the enclosing AABB as a wall on a turn.
   for(const [l,r,b,t] of fixtures){
     if(q.x+w<=l||q.x-w>=r||q.y+h<=b||q.y-h>=t)continue;

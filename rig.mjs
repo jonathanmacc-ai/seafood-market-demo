@@ -1,4 +1,4 @@
-import {pushPose} from './trolley.mjs?v=33p';
+import {pushPose} from './trolley.mjs?v=33q';
 export function rig(T,worker,metres) {
   const clip=worker.animations.find(c=>c.name==='Walking')??worker.animations[0];
   const mixer=new T.AnimationMixer(worker);
@@ -96,6 +96,22 @@ export function rig(T,worker,metres) {
     }
   }
   stand();
+  // Measure the dressed waist once per outfit in the planted pose, before
+  // the actor is parented or turned. A shoulder or a glove is not an apron.
+  const waist=new T.Vector3();
+  push.apronFront=0;
+  worker.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh)return;
+    const {position,skinIndex}=mesh.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const bone=mesh.skeleton.bones[skinIndex.getX(i)];
+      if(!bone||!/Hips|Spine|UpLeg/.test(bone.name))continue;
+      waist.fromBufferAttribute(position,i);
+      mesh.applyBoneTransform(i,waist).applyMatrix4(mesh.matrixWorld);
+      if(waist.y>.84&&waist.y<1.15&&Math.abs(waist.x)<.17)
+        push.apronFront=Math.max(push.apronFront,waist.z);
+    }
+  });
   return {motion,worker,clip,mixer,walk,oppositeStep,stand,gait,push,hand:worker.getObjectByName('mixamorig:RightHand')};
 }
 

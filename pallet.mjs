@@ -1,5 +1,5 @@
 import {buildIce} from './ice-models.mjs?v=33g';
-import {localPoint,overlaps} from './trolley.mjs?v=33p';
+import {localPoint,overlaps} from './trolley.mjs?v=33q';
 
 // Leave the corner clear to swing the hand truck out past the tank.
 export function parkMop(shop,mobile=false){
@@ -16,6 +16,11 @@ export function palletJack(T,shop) {
   const iceTable=/^(Bin\.002|Bin lip\.00[45]|Ice (bed|chips|surface)\.005|Tray\.005|Rim\.02[0-3]|Shellfish\.00[12]|Slotted basket\.01[23]|Packing station side)$/;
   for(const obj of shop.children){
     const n=obj.name,q=obj.position;
+    if(/^(Drain|Grate|Ring)(?:\.\d+)?$/.test(n)){
+      const centre=new T.Box3().setFromObject(obj,true).getCenter(new T.Vector3());
+      const i=bakedDrains.findIndex(([x,y])=>Math.hypot(centre.x-x,centre.z+y)<.09);
+      if(i>=0)q.z+=bakedDrains[i][1]-drains[i][1];
+    }
     if(/^(Grocery (back|stock)|Shelf labels|Aisle (shelves|upright|light|fascia))/.test(n))q.z+=2.15;
     if(/^(Left window|Entrance glazing trim|Glazing upright|Glass partition frame|Transom)/.test(n)){
       q.z+=.65;
@@ -228,7 +233,8 @@ const pose=(x,y,a=-Math.PI/2)=>({x,y,a});
 function offset(q,d){return pose(...localPoint(q,0,d),q.a);}
 function rect(q,w,h,d=0){return {...offset(q,d),w,h};}
 const deck=q=>rect(q,.395,.60), flat=q=>rect(q,.26,.56);
-const truck=q=>rect(q,.274,.293,.143), pump=q=>rect(q,.246,.82,.57);
+// Use the actual 530 mm outer tyre span in the narrow storage turn.
+const truck=q=>rect(q,.265,.283,.152), pump=q=>rect(q,.246,.82,.57);
 function circle(q,x,y,r=.21){
   const c=Math.cos(q.a),s=Math.sin(q.a),dx=x-q.x,dy=y-q.y;
   return Math.max(0,Math.abs(c*dx-s*dy)-q.w)**2+Math.max(0,Math.abs(s*dx+c*dy)-q.h)**2<r*r;
@@ -244,7 +250,7 @@ function hits(q,b){
 function fits(q,cases,pails){
   const C=Math.abs(Math.cos(q.a)),S=Math.abs(Math.sin(q.a));
   const w=C*q.w+S*q.h,h=S*q.w+C*q.h;
-  return q.x-w>=-1.2&&q.x+w<=8.39&&q.y-h>=-3.94&&q.y+h<=10.87&&
+  return q.x-w>=-1.2&&q.x+w<=8.39&&q.y-h>=-3.94&&q.y+h<=11.11&&
     !cases.some(r=>hits(q,r))&&!pails.some(([x,y,r=.16])=>circle(q,x,y,r));
 }
 export class Freight {
@@ -259,7 +265,7 @@ export class Freight {
     this.boxes=[['cart'],['green'],['green',1],['board',0,-1],['board',0,1]]
       .map(([site,level=0,slot=0])=>({site,level,slot,spot:null}));
     this.squat=this.transfer=null;this.held='';this.raised=this.blocked=false;
-    this.steer=this.detent=this.tilt=this.lift=this.roll=this.speed=0;
+    this.steer=this.tilt=this.lift=this.roll=this.speed=0;
   }
   blocks(x,y,r){return this.boxes.some(b=>b.spot&&circle(b.spot,x,y,r))||circle(truck(this.green),x,y,r)||circle(pump(this.jack),x,y,r)||circle(deck(this.board),x,y,r);}
   tall(x,y,r){
@@ -426,21 +432,18 @@ export class Freight {
       const accel=(Math.abs(target)<Math.abs(this.speed)||target*this.speed<0?4:2)*h;
       this.speed+=Math.max(-accel,Math.min(accel,target-this.speed));
       const ds=this.speed*h;
-      // Both trucks turn about the axle, independently of travel direction.
-      // The tiller can lead the forks but its resting angle never steers the load.
-      let da=-right*h*1.8;
-      // The runners constrain the forks until the pallet lifts or clears them.
-      if(!green&&da&&!this.raised&&hits(pump(q),deck(this.board))){
-        da=0;this.blocked=true;
+      // Both trucks use the green trolley's reversed horizontal input,
+      // including while pulling. The jack tiller pivots at the rear axle.
+      const turn=-right*h*1.8;
+      let da=turn,wheel=0;
+      if(!green){
+        // Pallet runners constrain the forks, never the steering head.
+        const guided=!this.raised&&hits(pump(q),deck(this.board));
+        if(guided&&turn){da=0;this.blocked=true;}
+        const limit=.50;
+        wheel=Math.max(-limit,Math.min(limit,this.steer+turn*(guided?1:.65)));
       }
-      const wheel=green?0:Math.max(-.32,Math.min(.32,this.steer+da*.6));
-      // Give the player a moment to release steering when lined up with the aisle.
-      if(green&&q.x>7.4&&q.y>10&&Math.abs(forward)<.04){
-        const delta=Math.atan2(-Math.sin(q.a),Math.cos(q.a));
-        if(this.detent>0){this.detent=da?Math.max(0,this.detent-h):0;da=0;}
-        else if(delta*da>0&&Math.abs(delta)<=Math.abs(da)){da=delta;this.detent=.32;}
-      }else this.detent=0;
-      if(!ds&&!da)continue;
+      if(!ds&&!da&&(green||wheel===this.steer))continue;
       let next=offset({...q,a:q.a+da},ds),board=this.board;
       const fixed=green?pump(this.jack):truck(this.green);
       if(!green){
@@ -516,7 +519,9 @@ export const taps=[[5.02,.62,.68,4.86,.34],[6.235,3.56,.68,6.57,3.56],[2.51,.635
 export const tapNames=['紅籃冰兜','外側冰兜','魚腩角'];
 export const spare=[4.635,.62];
 export const bucketHomes=[...taps,spare,[-.58,5.86],[8.08,8.98]];
-export const drains=[[4.3,4.35],[-.27,5.25],[3.45,8.47],[5.24,8.47],[7.19,8.47],[1.86,9.02]];
+// Keep the two grates by the risers and bin in the clear part of the aisle.
+const bakedDrains=[[4.3,4.35],[-.27,5.25],[3.45,8.47],[5.24,8.47],[7.19,8.47],[1.86,9.02]];
+export const drains=bakedDrains.map(([x,y],i)=>[x,i===2||i===3?8.08:y]);
 const range=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
 const machine=pose(.22,1.61);
 const rails=[

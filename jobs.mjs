@@ -1,4 +1,4 @@
-import {taps,bucketHomes} from './pallet.mjs?v=33p';
+import {taps,bucketHomes} from './pallet.mjs?v=33q';
 export function taskProps(T,scene,parts){
   const drawMop=mopProps(T,scene,parts);
   const sets=bucketHomes.map((_,i)=>Object.fromEntries(['CatchPail','Bail','Level','Warning','Drip'].map(k=>{
@@ -247,12 +247,16 @@ export function portableBaskets(T,shop,scene,freight){
     const home={x:center.x,y:-center.z},index=freight.pails.length;
     freight.pails.push([-100,-100]);
     freight.baskets.push({g,home,center,index,angle:g.rotation.y,h:size.y/2,
-      width:Math.max(size.x,size.z),radius:Math.hypot(size.x,size.z)/2+.01,reach:ob.name==='Packing basket'||center.x>7?1.18:1});
+      width:Math.max(size.x,size.z),depth:Math.min(size.x,size.z),radius:Math.hypot(size.x,size.z)/2+.01,reach:ob.name==='Packing basket'||center.x>7?1.18:1});
   }
-  return (s,p,carryHeight=1.085)=>{
+  return (s,p,carryHeight=1.085,apronFront=0)=>{
     for(const b of freight.baskets){
       if(b===s.basket){
-        b.g.position.set(p.x+.392*Math.sin(p.a),p.height+carryHeight-b.h-.018,-p.y-.392*Math.cos(p.a));
+        // Clear the apron at the rear wall of the basket throughout a stride.
+        // Raise the grips a little to keep the wider reach inside both arms.
+        const reach=Math.max(.378,apronFront+.038+b.depth/2);
+        const rim=carryHeight+.038-.018;
+        b.g.position.set(p.x+reach*Math.sin(p.a),p.height+rim-b.h,-p.y-reach*Math.cos(p.a));
         b.g.rotation.y=-p.a;
       }else if(b.ground){
         b.g.position.set(b.ground.x,b.h+.004,-b.ground.y);b.g.rotation.y=-b.ground.a;
