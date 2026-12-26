@@ -1,8 +1,9 @@
-import {rig} from './rig.mjs?v=30';
-import {setupPhone} from './phone.mjs?v=31';
+import {palletJack,Freight,parkMop} from './pallet.mjs?v=32';
+import {rig} from './rig.mjs?v=32';
+import {setupPhone} from './phone.mjs?v=32';
 import {cutaway} from './walls.mjs?v=30';
 import {Follow} from './follow.mjs?v=30';
-import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=30';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=32';
 import {tankFish,swimSchool} from './swim.mjs?v=18';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=30';
@@ -191,13 +192,14 @@ async function model(path) {
     });
     return new T.AnimationClip(clip.name, -1, tracks);
   });
+  group.shopMaterials=mats;
   return group;
 }
 
 const pos = (x, y, z) => new T.Vector3(x, z, -y);
 // Shop metres. Keep both staff aisles continuous around the L-shaped ice bed.
 const obstacles = [
-  [-1.22,.04,-1,.30],[.04,5.69,.05,.11],[2.17,4.55,.15,.98],[4.55,5.63,.26,1.08],
+  [-1.22,.04,-1.82,.30],[.04,5.69,.05,.11],[2.17,4.55,.15,.98],[4.55,5.63,.26,1.08],
   [-1.22,.83,.3,1.57],[-1.22,-.55,1.47,2.2],[-1.22,-.65,2.2,3.45],
   [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,-.80,6.09,6.23],[-1.22,-.54,6.23,7.32],[-1.22,.08,7.36,9.6],
   [.94,2.3,.6,7.08],[2.11,6.29,6.31,7.65],
@@ -207,16 +209,16 @@ const obstacles = [
   [6.44,7.26,2.1,3.89],[6.62,8.02,.96,1.96],[6.92,7.28,.4,.75],
   [-1.3,4.99,9.56,11.2],[5.04,5.64,8.5,9.1],
   [1.46,2.52,9.26,9.6],[2.64,3.26,8.58,9.13],[4.2,4.82,8.58,9.13],
-  [7.19,7.65,9.56,10.0],
+  [6.37,6.83,9.56,10.0],
 ];
 const pails = [[5.8,.34],[5.62,1.19],[5.265,1.19],[6.32,3.56],[-.58,5.86],
                [8.08,8.98],[8.21,.91],[8.21,1.29]];
-const cartBox = newCart();
+const cartBox = newCart(), freight=new Freight(obstacles,pails,cartBox,freeFloor);
 function canWalk(x,z,margin=.21) {
-  return freeFloor(x,-z,margin) && !overlaps(cartBox,x,-z,margin);
+  return freeFloor(x,-z,margin) && !overlaps(cartBox,x,-z,margin) && !freight.blocks(x,-z,margin);
 }
 function freeFloor(x,y,margin=.21) {
-  if (x< -1 || x>8.18 || y<-.96 || y>10.66) return false;
+  if (x< -1 || x>8.18 || y< -1.58 || y>10.66) return false;
   if (x>1.06 && x<2.11 && y>7.08 && y<7.64+margin && (y-7)*1.0576-(x-1.06)*.64<margin*Math.hypot(1.0576,.64)) return false;
   return !obstacles.some(([a,b,c,d]) =>
     Math.max(a-x,0,x-b)**2+Math.max(c-y,0,y-d)**2 < margin*margin) &&
@@ -236,7 +238,7 @@ const corners = [[4.5,3],[4.5,5.5],[6.14,5.7],[6.63,6.02],[6.63,6.93],
   [6.63,8.04],[5.98,8.04],[4,8.04],[1.78,8.14],[1.23,7.71],[.48,7.51],
   [.22,6.92],[.12,5.8],[.12,4.23],[.12,2.15],[1.22,9.03],[2.12,8.7],
   [2.78,1.8],[2.67,1.31],[4.46,1.38],[5.24,1.65],[6.21,-.36],[5.8,1.9],[6.1,4.5],
-  [1.16,9.1],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.39,8.94],[6.22,.32],[7.86,.28],[7.69,9.11],[7.88,9.34],[8.01,9.54],[7.99,10.13],[5.92,3.21],[5.94,3.97]]
+  [1.16,9.1],[3.55,-1.34],[1.48,-1.34],[2.80,-.73],[3.42,-.48],[7.36,7.04],[7.39,8.94],[6.22,.32],[7.86,.28],[7.69,9.11],[7.88,9.34],[8.01,9.54],[7.99,10.13],[5.92,3.21],[5.94,3.97]]
   .map(([x,y]) => pos(x,y,0));
 function walkRoute(start,end) {
   if (clearPath(start,end)) return [end];
@@ -308,13 +310,16 @@ async function main() {
   const frustum=new T.Frustum(),matrix=new T.Matrix4();
   const cart = replaceCart(T,geometry,scan);
   const drawCart=cartRenderer(T,cart);
+  parkMop(geometry);
+  const parts=palletJack(T,geometry);
+  scene.add(...Object.values(parts));
   scene.add(geometry,live,cart);
   const updateWalls=cutaway(geometry);
   status.textContent = '載入角色…';
   const actor = new T.Group();
   let pushing=false, gripping=false, pushBlend=0;
   const outfits=new Map([['001',rig(T,await model('./Worker.glb'),1.70)]]);
-  let {worker,clip,mixer,walk,oppositeStep,stand,push:posePush,hand}=outfits.get('001');
+  let {worker,clip,mixer,walk,oppositeStep,stand,gait,push:posePush,hand}=outfits.get('001');
   actor.position.copy(pos(4.6,3.2,0));
   actor.rotation.y = Math.PI;
   actor.add(worker);
@@ -401,34 +406,64 @@ async function main() {
     if (selected) byId('held').textContent = (stage === 'deliver' ? '已包好 ' : '手上有 ') + selected.name + ' × ' + quantity;
   }
 
-  let nearBar=false, latch=0, gripStride=0;
+  let nearBar='', nearby='', latch=0, gripStride=0;
+  const cargo=byId('cargo'),names={board:'木卡板',cart:'四轆車',green:'綠色直立車',jack:'唧車'};
+  const driving=()=>cartBox.held||!!freight.held;
+  const carrying=()=>freight.box==='hands';
+  const support=()=>freight.support(actor.position.x,-actor.position.z);
   function inReach(){
-    return canGrip(cartBox,actor.position.x,-actor.position.z,(x,y)=>
-      canWalk(x,-y)&&clearPath(actor.position,pos(x,y,0)));
+    if(carrying())return '';
+    const clear=(x,y)=>canWalk(x,-y)&&clearPath(actor.position,pos(x,y,0));
+    const x=actor.position.x,y=-actor.position.z;
+    return canGrip(cartBox,x,y,clear)?'cart':freight.near(x,y,clear);
   }
   function toggleGrip(){
-    stopInput();
-    route=[];
-    cartBox.v=0;cartBox.blocked=false;
-    cartBox.held=!cartBox.held;
-    latch=cartBox.held ? .21 : 0;
-    if(cartBox.held)gripping=true;
-    pushing=cartBox.held;
-    parcel.visible=!cartBox.held&&stage==='deliver';
-    dirty=true;
-    updatePrompt();
+    const key=driving()?'':inReach();
+    if(!driving()&&!key)return;
+    stopInput();route=[];
+    cartBox.v=freight.speed=0;cartBox.blocked=freight.blocked=false;
+    cartBox.held=key==='cart';
+    freight.held=cartBox.held?'':key;
+    parcel.visible=!key&&stage==='deliver';
+    latch=key?(key==='green'?.25:.21):0;
+    if(key)gripping=true;
+    pushing=!!key;
+    dirty=true;updatePrompt();
   }
+  function loading(key){
+    if(mode!=='walk'||phone.open||(stage==='deliver'&&key==='b'))return;
+    if(key==='e'||key==='q')freight.setLift(key==='e');
+    else if(key==='b'&&support()){
+      freight.box=carrying()?support():'hands';
+      pushing=carrying();gripping=true;gripStride=.74;
+      stopInput();route=[];
+    }else return;
+    dirty=true;updatePrompt();
+  }
+  cargo.addEventListener('click',()=>loading(freight.held==='jack'?(freight.raised?'q':'e'):'b'));
   function updatePrompt() {
     const next = stations[stage];
     explore.textContent = inside() ? '返出嚟' : '入工作區';
     arrived = actor.position.distanceTo(destination()) < .95;
     nearBar=inReach();
-    explore.disabled=cartBox.held;
-    byId('face').disabled=cartBox.held;
-    target.visible=!cartBox.held;
-    if(cartBox.held||nearBar){
-      action.innerHTML=(cartBox.held?'放手':'握住扶手')+' <kbd>E</kbd>';
-      byId('hint').textContent=!cartBox.held?'手推車':cartBox.blocked?'頂住咗，試吓退後轉軚':
+    nearby=stage==='deliver'?'':support();
+    const jack=freight.held==='jack', busy=driving()||carrying();
+    explore.disabled=byId('face').disabled=busy;
+    target.visible=!busy;
+    cargo.hidden=!jack&&!nearby;
+    cargo.disabled=jack&&!freight.seated();
+    if(jack) cargo.innerHTML=freight.raised?'降下卡板 <kbd>Q</kbd>':'升起卡板 <kbd>E</kbd>';
+    else if(nearby)cargo.innerHTML=(carrying()?'放上'+names[nearby]:'搬起紙箱')+' <kbd>B</kbd>';
+    action.hidden=carrying();
+    if(carrying()){
+      byId('hint').textContent=nearby?'抱住紙箱':'行近木卡板、四轆車或綠色直立車放箱';
+      return;
+    }
+    if(driving()||nearBar){
+      action.innerHTML=(driving()?'放手':'握住扶手')+(jack?' <kbd>R</kbd>':' <kbd>E</kbd>');
+      byId('hint').textContent=!driving()?names[nearBar]:jack&&!freight.raised?
+        (freight.seated()?'叉已插好，可以升起':'對準木卡板向前推，插到底'):
+        cartBox.blocked||freight.blocked?'頂住咗，試吓退後轉軚':
         touchMode?'上推下拉 · 左右轉軚':'W 推 · S 拉 · A / D 轉軚';
       return;
     }
@@ -443,19 +478,28 @@ async function main() {
   const display=new T.Mesh(new T.PlaneGeometry(.07,.137),new T.MeshBasicMaterial({color:0x89dece}));
   display.rotation.y=Math.PI;display.position.z=-.007;
   handset.add(display);handset.visible=false;actor.add(handset);
+  let lift=0;
+  function posePhone(){
+    stand();
+    handset.visible=lift>0;
+    if(!lift)return;
+    const ease=lift*lift*(3-2*lift);
+    handset.position.copy(posePush.phone(ease)).add(new T.Vector3(-.044,.105,.045).multiplyScalar(ease));
+    handset.rotation.set(.35*ease,-.25,0);
+    handset.scale.setScalar(Math.min(1,4*lift));
+  }
   function raisePhone(open){
     stopInput();lastMouse=null;follow.interrupt();
-    handset.visible=open;
-    if(open){
-      stride=pushBlend=0;stand();
-      handset.position.copy(posePush.phone()).add(new T.Vector3(-.044,.105,.045));
-      handset.rotation.set(.35,-.25,0);
-    }else stand();
+    if(open)stride=pushBlend=0;
+    posePhone();dirty=true;
   }
   const phone=setupPhone(gl,updateSound,async code=>{
-    if(!outfits.has(code))outfits.set(code,rig(T,await model('./Cap.glb?v=30b'),1.76));
+    if(!outfits.has(code)){
+      const [asset,height]=code==='Kumar'?['./Kumar.glb?v=32',1.76]:['./Cap.glb?v=32',1.76];
+      outfits.set(code,rig(T,await model(asset),height));
+    }
     actor.remove(worker);
-    ({worker,clip,mixer,walk,oppositeStep,stand,push:posePush,hand}=outfits.get(code));
+    ({worker,clip,mixer,walk,oppositeStep,stand,gait,push:posePush,hand}=outfits.get(code));
     actor.add(worker);raisePhone(phone.open);
   },raisePhone);
   function setMode(next) {
@@ -521,7 +565,7 @@ async function main() {
     selected = null;
     quantity = 1;
     stage = 'pick';
-    Object.assign(cartBox,newCart());
+    Object.assign(cartBox,newCart());freight.reset();latch=0;pushing=false;
     drawCart(cartBox);
     actor.position.copy(pos(4.6,3.2,0));
     mode = null;
@@ -646,7 +690,8 @@ async function main() {
   function interact() {
     if (mode === 'station') return confirm();
     if (mode !== 'walk') return;
-    if(cartBox.held||inReach())return toggleGrip();
+    if(carrying())return;
+    if(driving()||inReach())return toggleGrip();
     if (arrived) return openStation();
     stopInput();
     route = walkRoute(actor.position,destination());
@@ -721,6 +766,15 @@ async function main() {
     const key = arrows[event.key] ?? event.key.toLowerCase();
     if(key==='p'&&!event.repeat&&mode==='walk'){event.preventDefault();phone.toggle();return;}
     if(phone.open)return;
+    if(!event.repeat&&key==='b')return loading(key);
+    if(mode==='walk'&&freight.held==='jack'&&['e','q','r'].includes(key)){
+      event.preventDefault();
+      if(!event.repeat){
+        if(key==='r')toggleGrip();
+        else loading(key);
+      }
+      return;
+    }
     if (mode === 'walk' && ['w','a','s','d','shift'].includes(key)) {
       event.preventDefault();
       route = [];
@@ -889,7 +943,7 @@ async function main() {
     camera.updateMatrixWorld();
     if (mode === 'walk') {
       const point = pos(...stations[stage].sign).project(camera);
-      marker.hidden = cartBox.held || nearBar || point.z >= 1 || Math.abs(point.x) > .82 || Math.abs(point.y) > .77 || arrived;
+      marker.hidden = driving() || carrying() || nearBar || point.z >= 1 || Math.abs(point.x) > .82 || Math.abs(point.y) > .77 || arrived;
       marker.style.left = (point.x+1)*50+'%';
       marker.style.top = Math.max(16,(1-point.y)*50)+'%';
     }
@@ -898,23 +952,28 @@ async function main() {
 
   const movement = new T.Vector3();
   function step(dt) {
-    pushing=false;
+    pushing=carrying();
+    if(pushing){gripping=true;gripStride=.74;}
     if (mode !== 'walk') return false;
-    if(cartBox.held){
-      const q=cartBox,oldAngle=q.a,oldSteer=q.steer,oldBlocked=q.blocked;
+    if(freight.animate(dt)){dirty=true;updatePrompt();}
+    if(driving()){
+      const flat=cartBox.held, q=flat?cartBox:freight[freight.held];
+      const oldAngle=q.a,oldSteer=q.steer,oldBlocked=flat?q.blocked:freight.blocked,seated=freight.seated();
       const x=actor.position.x,z=actor.position.z;
       const t=latch>0?Math.min(1,dt/latch):1;
+      const forward=Number(keys.has('w'))-Number(keys.has('s'))-input.y;
+      const right=Number(keys.has('d'))-Number(keys.has('a'))+input.x;
       if(latch>0)latch=Math.max(0,latch-dt);
-      else drive(q,Number(keys.has('w'))-Number(keys.has('s'))-input.y,
-        Number(keys.has('d'))-Number(keys.has('a'))+input.x,dt,
-        (pose,hx,hy)=>cartFits(pose,obstacles,pails)&&freeFloor(hx,hy));
-      const [hx,hy]=localPoint(q,0,-.92);
+      else if(flat)drive(q,forward,right,dt,
+        (p,u,v)=>cartFits(p,obstacles,pails)&&freeFloor(u,v)&&freight.clearCart(p,u,v));
+      else freight.drive(forward,right,dt);
+      const [hx,hy]=flat?localPoint(q,0,-.92):freight.grip(freight.held);
       actor.position.lerp(pos(hx,hy,0),t);
       const align=Math.PI-q.a-actor.rotation.y;
       actor.rotation.y+=Math.atan2(Math.sin(align),Math.cos(align))*t;
 
 
-      if(oldSteer!==q.steer||oldAngle!==q.a||cart.position.x!==q.x||cart.position.z!==-q.y){
+      if(flat&&(oldSteer!==q.steer||oldAngle!==q.a||cart.position.x!==q.x||cart.position.z!==-q.y)){
         drawCart(q);
         dirty=true;
       }
@@ -922,8 +981,8 @@ async function main() {
       const d=Math.hypot(actor.position.x-x,actor.position.z-z);
       // Short, quicker steps keep boots clear of the bottom shelf when pushing.
       gripStride=Math.min(.63,.22+.39*d/Math.max(.001,dt));
-      walk.time=(walk.time+clip.duration+(q.v<0?-d:d)/(1.35*gripStride))%clip.duration;
-      if(oldBlocked!==q.blocked||(z< -6.65||x<.94)!==inside())updatePrompt();
+      walk.time=(walk.time+clip.duration+((flat?q.v:freight.speed)<0?-d:d)/(1.35*gripStride))%clip.duration;
+      if(oldBlocked!==(flat?q.blocked:freight.blocked)||seated!==freight.seated()||(z< -6.65||x<.94)!==inside())updatePrompt();
       return d>.00005;
     }
     const automatic = route.length > 0;
@@ -983,7 +1042,7 @@ async function main() {
 
     walk.time = (walk.time + travelled/1.35) % clip.duration;
     if (arrived !== (actor.position.distanceTo(destination()) < .95) ||
-        inside() !== wasInside || nearBar!==inReach()) updatePrompt();
+        inside() !== wasInside || nearBar!==inReach()||nearby!==support()) updatePrompt();
     return travelled>.00005;
   }
 
@@ -991,26 +1050,28 @@ async function main() {
     const dt = Math.min((now-previous)*.001,.06);
     previous = now;
     const latching = latch > 0;
-    if (cartBox.held || route.length) follow.basis(yaw,0,0);
-    const stepped = !phone.open && step(dt);
+    if (driving() || route.length) follow.basis(yaw,0,0);
+    const stepped = !phone.open && lift===0 && step(dt);
     if (mode === 'walk') {
       yaw = follow.advance(dt,yaw,actor.rotation.y-Math.PI,stepped && !latching,drag || paused);
     }
     // Blend the last stride back to a balanced stance instead of resetting the pose.
-    const blending = !phone.open && mode === 'walk' && (stepped||stride>0||pushBlend!==(pushing?1:0));
+    const blending = !phone.open && lift===0 && mode === 'walk' && (stepped||stride>0||pushBlend!==(pushing?1:0));
     if (blending) {
       const goal=stepped?(pushing?gripStride:1):0;
       stride+=T.MathUtils.clamp(goal-stride,-6*dt,7*dt);
-      oppositeStep.time=(walk.time+clip.duration/2)%clip.duration;
-      walk.weight=.5+.5*stride;
-      oppositeStep.weight=1-walk.weight;
-      mixer.update(0);posePush.relaxRight();
+      gait(stride);
       pushBlend=T.MathUtils.clamp(pushBlend+(pushing ? 9 : -9)*dt,0,1);
       posePush(pushBlend,gripping);
     }
+    const liftTarget=phone.open?1:0;
+    if(lift!==liftTarget){
+      lift=T.MathUtils.clamp(lift+(phone.open?1:-1)*dt/.32,0,1);
+      posePhone();dirty=true;
+    }
     const wasMoving = moving;
     moving = stepped;
-    const changed=dirty||stepped||wasMoving||blending;
+    const changed=dirty||freight.transfer||stepped||wasMoving||blending;
     const updateTank=now-lastSwim>=1000/24 && mode==='walk'
       && frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsSphere(tankBounds);
     if (changed||updateTank||phone.recording) {
@@ -1023,6 +1084,7 @@ async function main() {
         parcel.translateZ(.06);
         parcel.position.y -= .025;
       }
+      freight.draw(parts,{x:actor.position.x,y:-actor.position.z,a:Math.PI-actor.rotation.y});
       renderer.render(scene,camera);
     }
     requestAnimationFrame(tick);

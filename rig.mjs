@@ -1,4 +1,4 @@
-import {pushPose} from './trolley.mjs?v=30';
+import {pushPose} from './trolley.mjs?v=32';
 export function rig(T,worker,metres) {
   const clip=worker.animations.find(c=>c.name==='Walking')??worker.animations[0];
   const mixer=new T.AnimationMixer(worker);
@@ -17,15 +17,86 @@ export function rig(T,worker,metres) {
   worker.scale.setScalar(scale);
   worker.position.y=.006-box.min.y*scale;
   worker.updateMatrixWorld(true);
+  const chen=!!worker.getObjectByName('output_unwrapped');
+  if(chen)separateSleeves(worker);
   const push=pushPose(T,worker);
-  // Restore both arms even if the animation mixer has cached an unchanged idle sample.
-  const rest=[];
-  worker.traverse(b=>{if(b.isBone)rest.push([b,b.quaternion.clone()]);});
+  // Build one planted pose per skeleton instead of averaging whatever pair
+  // of strides happened to be active when the last input was released.
+  const joints=[];
+  worker.traverse(b=>{if(b.isBone)joints.push(b);});
+  const snapshot=()=>joints.map(b=>[b,b.quaternion.clone(),b.position.clone()]);
+  const restore=pose=>{for(const [b,q,p] of pose){b.quaternion.copy(q);b.position.copy(p);}};
+  const sample=snapshot();
+  for(const [side,sign] of [['Left',1],['Right',-1]]){
+    const bone=key=>worker.getObjectByName('mixamorig:'+side+key);
+    const thigh=bone('UpLeg'),shin=bone('Leg'),foot=bone('Foot');
+    const turn=(joint,radians)=>{
+      const axis=new T.Vector3(1,0,0).applyQuaternion(joint.parent.getWorldQuaternion(new T.Quaternion()).invert());
+      joint.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,radians));
+    };
+    const bend=chen?.24:.19;
+    turn(thigh,bend);
+    turn(shin,-2*bend);
+    turn(foot,bend-(chen?.36:.245));
+    const offset=chen?[.023,.018]:metres>1.72?[.001,-.004]:[.012,.009];
+    const world=thigh.getWorldPosition(new T.Vector3());
+    world.y+=offset[sign===1?0:1];
+    thigh.position.copy(thigh.parent.worldToLocal(world));
+  }
+  const rest=snapshot();
   const stand=()=>{
-    push(0);neutral();
-    for(const [b,q] of rest)b.quaternion.copy(q);
+    push(0);restore(rest);
     push.relaxRight();worker.updateMatrixWorld(true);
   };
+  const gait=(amount)=>{
+    if(!amount){stand();return;}
+    restore(sample);
+    walk.weight=1;oppositeStep.weight=0;
+    // The mixer caches its last sample. Reapply tracks to joints modified by IK.
+    walk.time=(walk.time+clip.duration)%clip.duration;
+    mixer.update(0);
+    for(const [b,q,p] of sample){q.copy(b.quaternion);p.copy(b.position);}
+    for(const [b,q,p] of rest){
+      b.quaternion.slerp(q,1-amount);
+      b.position.lerp(p,1-amount);
+    }
+    push.relaxRight();
+  };
   stand();
-  return {worker,clip,mixer,walk,oppositeStep,stand,push,hand:worker.getObjectByName('mixamorig:RightHand')};
+  return {worker,clip,mixer,walk,oppositeStep,stand,gait,push,hand:worker.getObjectByName('mixamorig:RightHand')};
+}
+
+// The original Chen scan joined each resting mitten to the jeans. Split the
+// bridge in bind pose, then keep limb and trouser weights on their own side.
+function separateSleeves(worker){
+  worker.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh)return;
+    const g=mesh.geometry,{position:p,skinIndex:j,skinWeight:w}=g.attributes;
+    const outside=new Uint8Array(p.count);
+    for(let i=0;i<p.count;i++){
+      const x=Math.abs(p.getX(i)),y=p.getY(i);
+      if(y<.70||y>1.34)continue;
+      const cuff=x>(y<1.04?.232:.219);
+      outside[i]=cuff?1:0;
+      let sum=0;
+      for(let a=0;a<4;a++){
+        const id=j.getComponent(i,a);
+        const arm=(id>=15&&id<=18)||(id>=24&&id<=27);
+        if(arm!==cuff)w.setComponent(i,a,0);
+        sum+=w.getComponent(i,a);
+      }
+      if(sum<.01){
+        const right=p.getX(i)<0;
+        j.setX(i,cuff?(right?26:17):(right?6:1));
+        w.setXYZW(i,1,0,0,0);
+      }else for(let a=0;a<4;a++)w.setComponent(i,a,w.getComponent(i,a)/sum);
+    }
+    const faces=[],idx=g.index.array;
+    for(let k=0;k<idx.length;k+=3){
+      const a=idx[k],b=idx[k+1],c=idx[k+2],n=outside[a]+outside[b]+outside[c];
+      if(n&&n<3&&Math.max(p.getY(a),p.getY(b),p.getY(c))<1.32)continue;
+      faces.push(a,b,c);
+    }
+    g.setIndex(faces);
+  });
 }

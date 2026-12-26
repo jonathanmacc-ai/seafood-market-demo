@@ -48,6 +48,7 @@ export function pushPose(T,worker) {
     const p=bone.getWorldPosition(new T.Vector3());
     return worker.parent ? worker.parent.worldToLocal(p) : p;
   };
+  const chen=!!worker.getObjectByName('output_unwrapped');
   const palm = new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2+.21);
   // This rig has no finger joints. Curl the fingertips in hand bind space
   // and blend back to the open glove as the worker releases the rail.
@@ -58,7 +59,7 @@ export function pushPose(T,worker) {
     const closed=position.clone();
     let changed=false;
     for(const arm of arms){
-      const roll=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-arm.sign*.82);
+      const roll=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),arm.sign*(chen ? Math.PI : -.82));
       arm.grip=palm.clone().multiply(roll);
       const joint=mesh.skeleton.bones.indexOf(arm.hand);
       if(joint<0)continue;
@@ -66,7 +67,8 @@ export function pushPose(T,worker) {
       const back=bind.clone().invert(),inv=roll.clone().invert(),v=new T.Vector3();
       const scale=worker.scale.x;
       for(let i=0;i<position.count;i++){
-        if(skinIndex.getX(i)!==joint)continue;
+        // The index can survive a rig correction with zero influence.
+        if(skinIndex.getX(i)!==joint || !g.attributes.skinWeight.getX(i))continue;
         v.fromBufferAttribute(position,i).applyMatrix4(bind).multiplyScalar(scale).applyQuaternion(roll);
         if(v.y<=.123 || v.x*arm.sign<-.073)continue;
         const t=(v.y-.123)/.043, r=.043-v.z;
@@ -120,12 +122,27 @@ export function pushPose(T,worker) {
       aim(elbow,hand,-sign*.066,-.125,.19,amount);
     }
   };
-  push.phone=()=>{
+  const neck=worker.getObjectByName('mixamorig:Neck'),head=worker.getObjectByName('mixamorig:Head');
+  // Apply an actor-space rotation, even after the player has turned.
+  function nod(bone,pitch,yaw){
+    const basis=bone.parent.getWorldQuaternion(new T.Quaternion()).invert();
+    if(worker.parent)basis.multiply(worker.parent.getWorldQuaternion(new T.Quaternion()));
+    const turn=new T.Quaternion().setFromEuler(new T.Euler(pitch,yaw,0,'YXZ'));
+    bone.quaternion.premultiply(basis.clone().multiply(turn).multiply(basis.invert()));
+  }
+  push.phone=(amount=1)=>{
     const {arm,elbow,hand}=arms[0];
-    aim(arm,elbow,.035,-.24,.105,1);
-    aim(elbow,hand,-.12,.17,.21,1);
-    aim(hand,worker.getObjectByName('mixamorig:LeftHandMiddle4'),-.04,.1,.034,1);
-    return point(hand);
+    aim(arm,elbow,.035,-.24,.175,amount);
+    aim(elbow,hand,-.12,.139,.235,amount);
+    aim(hand,worker.getObjectByName('mixamorig:LeftHandMiddle4'),-.04,.1,.057,amount);
+    const wrist=point(hand);
+    const delta=wrist.clone().add(new T.Vector3(-.044,.105,.045))
+      .sub(point(head)).sub(new T.Vector3(0,.101,.094));
+    const pitch=T.MathUtils.clamp(Math.atan2(-delta.y,Math.hypot(delta.x,delta.z))*.73,.34,.56)*amount;
+    const yaw=T.MathUtils.clamp(Math.atan2(delta.x,delta.z)*.74,-.23,.23)*amount;
+    nod(neck,pitch*.36,yaw*.36);
+    nod(head,pitch*.64,yaw*.64);
+    return wrist;
   };
   push.relaxRight=relaxRight;
   return push;
@@ -149,7 +166,7 @@ export function overlaps(q,x,y,r){
 export function cartFits(q,fixtures,pails){
   const c=Math.cos(q.a),s=Math.sin(q.a),C=Math.abs(c),S=Math.abs(s);
   const w=.26*C+.56*S,h=.56*C+.26*S;
-  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -1.17||q.y+h>10.87)return false;
+  if(q.x-w< -1.2||q.x+w>8.39||q.y-h< -1.79||q.y+h>10.87)return false;
   // Four separating axes. Do not use the enclosing AABB as a wall on a turn.
   for(const [l,r,b,t] of fixtures){
     if(q.x+w<=l||q.x-w>=r||q.y+h<=b||q.y-h>=t)continue;
@@ -173,9 +190,9 @@ export function drive(q,forward,right,dt,fits){
     q.steer=approach(q.steer,desired,3.9*h);
     const aligned=Math.max(0,Math.cos(q.steer-desired));
     const target=power<.04?0:power*(forward<-.025?-1:1)*aligned**4*
-      (onlyTurn?(Math.abs(q.steer)>1.56?.78:0):1.1-.32*Math.abs(Math.sin(q.steer)));
+      (onlyTurn?(Math.abs(q.steer)>1.56?.78:0):(forward<0?1.10:1.55)-(forward<0?.32:.50)*Math.abs(Math.sin(q.steer)));
     // Increasing the push takes longer than braking, particularly from rest.
-    q.v=approach(q.v,target,(q.v*target<0||Math.abs(target)<Math.abs(q.v)?3.7:1.46)*h);
+    q.v=approach(q.v,target,(q.v*target<0||Math.abs(target)<Math.abs(q.v)?4.6:(forward<0?1.46:1.92))*h);
     if(!q.v)continue;
     const ds=q.v*h,da=ds*Math.sin(q.steer)/base,dr=ds*Math.cos(q.steer),a=q.a+da;
     const x=q.x+Math.sin(q.a+da/2)*dr+rear*(Math.sin(a)-Math.sin(q.a));

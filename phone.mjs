@@ -18,14 +18,14 @@ export function setupPhone(canvas,sound,choose,raise) {
   el('switcher').onsubmit=async e=>{
     e.preventDefault();
     const entry=input.value.trim();
-    const code=entry.toLowerCase()==='chen'?'Chen':entry;
+    const code=['001','Chen','Kumar'].find(name=>name.toLowerCase()===entry.toLowerCase());
     if(loading)return;
-    if(!['001','Chen'].includes(code)){status.textContent='角色碼無效，請再試。';input.select();return;}
+    if(!code){status.textContent='角色碼無效，請再試。';input.select();return;}
     loading=true;submit.disabled=rec.disabled=true;
     status.textContent='載入角色中…';
     try {
       await choose(code);
-      status.textContent=code==='Chen'?'已切換至 Chen':'已切換至原角色';
+      status.textContent=code==='001'?'已切換至原角色':'已切換至 '+code;
       input.value='';input.blur();
     } catch(err){console.error(err);status.textContent='載入失敗，請再試。';}
     finally{loading=submit.disabled=false;rec.disabled=!available;}

@@ -40,8 +40,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #marker:hover{background:#ffd07b}
 #controls{position:absolute;bottom:22px;display:grid;gap:8px;justify-items:end;right:22px;max-width:94%;width:max-content}
 #hint{font-size:15px;background:#0b2325e8;color:#fff5dc;padding:9px 16px;border-radius:7px;text-align:center;max-width:100%;line-height:1.5}
-#action{font-size:18px;min-width:196px;padding:13px 22px;box-shadow:0 5px 18px #09141544}
-#action kbd{font:600 12px system-ui;margin-left:9px;border:1px solid #7d5727;padding:2px 6px;border-radius:4px}
+#cargo{padding:12px 18px}#cargo:disabled{opacity:.6}#action{font-size:18px;min-width:196px;padding:13px 22px;box-shadow:0 5px 18px #09141544}
+#controls kbd{font:600 12px system-ui;margin-left:9px;border:1px solid #7d5727;padding:2px 6px;border-radius:4px}
 #help{position:absolute;pointer-events:none;max-width:calc(100% - 255px);bottom:24px;left:20px;color:white;font-size:13px;padding:8px 12px;background:#102626d9;border-radius:6px}
 #stick{display:none;position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:122px;height:122px;border-radius:50%;border:2px solid #f7f4dfb0;background:#0b282acf;box-shadow:0 3px 15px #06181840;touch-action:none;-webkit-touch-callout:none;cursor:grab}
 #stick:active{cursor:grabbing}
@@ -70,7 +70,7 @@ button:disabled{opacity:.5;cursor:default}
 #summary li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:15px}
 #summary button{width:100%}
 html.touch #stick{display:block}
-html.touch #help,html.touch #action kbd{display:none}
+html.touch #help,html.touch #controls kbd{display:none}
 html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transform:none;justify-items:end;bottom:max(16px,env(safe-area-inset-bottom));max-width:calc(100% - 166px)}
 @media(pointer:coarse),(max-width:710px){
  #hint{font-size:13px;padding:6px 9px}#action{min-width:120px;font-size:16px;padding:12px 13px}
@@ -107,7 +107,8 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
 #code{font:inherit;min-width:0;width:0;flex:1;padding:10px;border-radius:7px;background:#061d20;border:1px solid #587875;font-size:16px;letter-spacing:2px}
 #phoneNote{display:block;color:#c0d7cf;margin-top:15px}
 #stop{position:absolute;right:12px;top:12px;background:#a21c25;border-color:#ff8880;font-variant-numeric:tabular-nums;z-index:4}
-@media(min-width:760px){#mobile{margin:auto 6vw auto auto}}
+@media(orientation:portrait){#mobile{margin:auto auto 2dvh;max-height:52dvh}}
+@media(orientation:landscape){#mobile{margin:auto 2vw auto auto;width:min(300px,45vw)}}
 @media(max-height:400px){#record{padding:8px 0;margin:8px 0}#switcher{margin-top:4px;padding-top:7px}}
 @media(max-width:880px){header{flex-wrap:wrap;gap:8px}nav button{padding:7px 8px}}
 </style>
@@ -142,9 +143,10 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
   <button id="marker" hidden></button>
   <div id="controls">
     <div id="hint" role="status"></div>
+    <button id="cargo" hidden></button>
     <button id="action" class="primary"></button>
   </div>
-  <div id="help">WASD 行路 · 滑鼠轉鏡頭 · Option / Alt + 滾輪縮放 · E 互動 · P 手機 · Esc 暫停轉鏡</div>
+  <div id="help">WASD 行路 · 滑鼠轉鏡頭 · Option / Alt + 滾輪縮放 · E 互動 · B 搬箱 · 唧車 E 升／Q 降／R 放手 · P 手機 · Esc 暫停轉鏡</div>
   <div id="stick" role="group" aria-label="移動搖桿"><div id="thumb"></div></div>
   <section id="station" hidden>
     <h2 id="stationTitle"></h2>
@@ -160,6 +162,6 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=31"></script>
+<script type="module" src="./viewer.mjs?v=32"></script>
 </body>
 </html>
