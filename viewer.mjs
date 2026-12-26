@@ -1,6 +1,6 @@
 import {palletJack,Freight,parkMop} from './pallet.mjs?v=32';
 import {rig} from './rig.mjs?v=32';
-import {setupPhone} from './phone.mjs?v=32';
+import {setupPhone} from './phone.mjs?v=32lu';
 import {cutaway} from './walls.mjs?v=30';
 import {Follow} from './follow.mjs?v=30';
 import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=32';
@@ -318,8 +318,8 @@ async function main() {
   status.textContent = '載入角色…';
   const actor = new T.Group();
   let pushing=false, gripping=false, pushBlend=0;
-  const outfits=new Map([['001',rig(T,await model('./Worker.glb'),1.70)]]);
-  let {worker,clip,mixer,walk,oppositeStep,stand,gait,push:posePush,hand}=outfits.get('001');
+  const outfits=new Map([['LU',rig(T,await model('./Worker.glb'),1.70)]]);
+  let {worker,clip,mixer,walk,oppositeStep,stand,gait,push:posePush,hand}=outfits.get('LU');
   actor.position.copy(pos(4.6,3.2,0));
   actor.rotation.y = Math.PI;
   actor.add(worker);

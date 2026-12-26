@@ -104,6 +104,9 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
 #download{display:block;color:#ffd489;text-align:center;font-weight:700;padding:8px}
 #switcher{border-top:1px solid #ffffff28;margin-top:12px;padding-top:16px}
 #switcher label{display:block;font-weight:bold;margin-bottom:10px}
+#codes{display:flex;justify-content:space-between;gap:6px;margin:0 0 12px;font-size:13px;color:#c0d7cf}
+#codes span{flex:1;text-align:center}
+#codes b{display:block;color:#ffcb73;font-size:15px}
 #code{font:inherit;min-width:0;width:0;flex:1;padding:10px;border-radius:7px;background:#061d20;border:1px solid #587875;font-size:16px;letter-spacing:2px}
 #phoneNote{display:block;color:#c0d7cf;margin-top:15px}
 #stop{position:absolute;right:12px;top:12px;background:#a21c25;border-color:#ff8880;font-variant-numeric:tabular-nums;z-index:4}
@@ -126,8 +129,9 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
   <video id="clip" controls playsinline hidden></video>
   <a id="download" hidden>下載影片 ↓</a>
   <form id="switcher">
-    <label for="code">切換角色</label>
-    <div><input id="code" inputmode="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="輸入角色碼" autocomplete="off" required><button id="applyCode" class="primary">切換</button></div>
+    <label for="code">角色碼（分大小楷）</label>
+    <p id="codes"><span><b>LU</b>原角色</span><span><b>Chen</b>紅衫</span><span><b>Kumar</b>黃衫</span></p>
+    <div><input id="code" aria-describedby="codes" inputmode="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="輸入角色碼" autocomplete="off" required><button id="applyCode" class="primary">切換</button></div>
   </form>
   <small id="phoneNote" role="status">錄影只會儲存喺呢部裝置。</small>
 </dialog>
@@ -162,6 +166,6 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=32"></script>
+<script type="module" src="./viewer.mjs?v=32lu"></script>
 </body>
 </html>
