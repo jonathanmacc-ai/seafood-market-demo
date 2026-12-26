@@ -1,12 +1,12 @@
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33q';
-import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33q';
-import {rig} from './rig.mjs?v=33q';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33r';
+import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33r';
+import {rig} from './rig.mjs?v=33r';
 import {setupPhone} from './phone.mjs?v=33h';
 import {cutaway} from './walls.mjs?v=33g';
 import {Follow} from './follow.mjs?v=30';
-import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33q';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33r';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=30';
@@ -807,7 +807,7 @@ async function main() {
 
     if((freight.held==='green'||jack)&&!freight.blocked){
       const steering=touchMode?'左撥右轉 · 右撥左轉':'A 右轉 · D 左轉';
-      hint=jack&&!freight.raised?hint+' · '+steering:(touchMode?'上推下拉':'W 推 · S 拉')+' · '+steering;
+      hint=jack&&!freight.straight()?steering+' · 反方向回軚':jack&&!freight.raised?hint+' · '+steering:(touchMode?'上推下拉':'W 推 · S 拉')+' · '+steering;
     }
     byId('hint').textContent=hint;
   }
@@ -1499,7 +1499,7 @@ async function main() {
     }
     if(driving()){
       const flat=cartBox.held, q=flat?cartBox:freight[freight.held];
-      const oldAngle=q.a,oldSteer=q.steer,oldBlocked=flat?q.blocked:freight.blocked,seated=freight.seated();
+      const oldAngle=q.a,oldSteer=flat?q.steer:freight.steer,oldBlocked=flat?q.blocked:freight.blocked,seated=freight.seated();
       const x=actor.position.x,z=actor.position.z;
       const t=latch>0?Math.min(1,dt/latch):1;
       const forward=Number(keys.has('w'))-Number(keys.has('s'))-input.y;
@@ -1523,7 +1523,8 @@ async function main() {
       // Short, quicker steps keep boots clear of the bottom shelf when pushing.
       gripStride=Math.min(.63,.22+.39*d/Math.max(.001,dt));
       walk.time=(walk.time+clip.duration+((flat?q.v:freight.speed)<0?-d:d)/(1.35*gripStride))%clip.duration;
-      if(oldBlocked!==(flat?q.blocked:freight.blocked)||seated!==freight.seated()||(z< -6.65||x<.94)!==inside())updatePrompt();
+      const centreChanged=freight.held==='jack'&&freight.straight(oldSteer)!==freight.straight();
+      if(centreChanged||oldBlocked!==(flat?q.blocked:freight.blocked)||seated!==freight.seated()||(z< -6.65||x<.94)!==inside())updatePrompt();
       return d>.00005;
     }
     const ice=freight.ice;
@@ -1648,13 +1649,14 @@ async function main() {
       }
     }
     // Blend the last stride back to a balanced stance instead of resetting the pose.
-    const blending = !phone.open && lift===0 && mode === 'walk' && (busy()||carrying()||animating||jump.land>0||stepped||stride>0||pushBlend!==(pushing?1:0));
+    const greenHands=freight.held==='green'||(!driving()&&freight.tilt>0&&!busy()&&!carrying());
+    const blending = !phone.open && lift===0 && mode === 'walk' && (greenHands&&latching||busy()||carrying()||animating||jump.land>0||stepped||stride>0||pushBlend!==(pushing?1:0));
     if (blending) {
       const goal=stepped?(ice.drag?.94:pushing?gripStride:1):0;
       stride+=T.MathUtils.clamp(goal-stride,-6*dt,7*dt);
       gait(stride);motion(...jump.pose());
       pushBlend=T.MathUtils.clamp(pushBlend+(pushing ? 9 : -9)*dt,0,1);
-      if(freight.squat||carrying()||ice.basket)posePush(0);
+      if(greenHands||freight.squat||carrying()||ice.basket)posePush(0);
       else if(ice.tool==='mop'){
         posePush(0);posePush.mop(ice.stroke(player()));
       }else if(ice.tool==='tow'){
@@ -1689,6 +1691,7 @@ async function main() {
       const pack=freight.squat?.box||freight.handBox;
       const height=pack||ice.basket?posePush.carryHeight():undefined;
       drawBaskets(ice,player(),height,posePush.apronFront);freight.draw(parts,player(),height);
+      if(blending&&greenHands)posePush.handTruck(parts.Green,Math.min(pushBlend,T.MathUtils.smoothstep(freight.tilt,0,.32)));
       if(blending&&(pack||ice.basket)){
         const load=ice.basket?.g||parts.boxes[freight.boxes.indexOf(pack)];
         posePush.carry(load,ice.basket,freight.squat?freight.liftPose():undefined);

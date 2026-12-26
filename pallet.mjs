@@ -1,5 +1,5 @@
 import {buildIce} from './ice-models.mjs?v=33g';
-import {localPoint,overlaps} from './trolley.mjs?v=33q';
+import {localPoint,overlaps} from './trolley.mjs?v=33r';
 
 // Leave the corner clear to swing the hand truck out past the tank.
 export function parkMop(shop,mobile=false){
@@ -144,12 +144,15 @@ export function palletJack(T,shop) {
   finish('Jack',1.7);
 
   // Build in side elevation. Frame and load pitch about the wheel axle.
-  const green=107;
+  const green=107,grips=[];
   for(const side of [-1,1]){
     const z=side*.17;
     shaft(green,[-.057,-.102,z],[-.057,.95,z],.018);
     shaft(green,[-.057,.913,z],[.114,.913,z],.015);
-    shaft(rubber,[.033,.913,z],[.137,.913,z],.021);
+    const start=.033,end=.137,height=.913;
+    shaft(rubber,[start,height,z],[end,height,z],.021);
+    // Side elevation becomes (-z, height, x) when the frame is batched.
+    grips.push(new T.Vector3(-z,height,(start+end)/2));
     shaft(green,[0,0,z],[.063,.183,z],.015);
     shaft(green,[.063,.183,z],[-.057,.36,z],.015);
     box(green,-.075,-.071,z,.082,.074,.015);
@@ -164,6 +167,7 @@ export function palletJack(T,shop) {
   box(46,-.235,-.119,0,.39,.018,.43);
   box(steel,-.427,-.121,0,.015,.012,.43);
   finish('Green');
+  groups.Green.userData.grips=grips;
   for(const side of [-1,1]){
     axle(rubber,0,0,side*.222,.13,.066);
     axle(46,0,0,side*.255,.108,.009);
@@ -291,6 +295,9 @@ export class Freight {
     const c=flat(q);
     return this.ice.clear(c)&&!this.blocks(x,y,.21)&&!hits(c,truck(this.green))&&!hits(c,pump(this.jack))&&!hits(c,deck(this.board));
   }
+  // A small straight-ahead band lets keys and touch stop near centre
+  // without automatically changing the angle of the steering assembly.
+  straight(angle=this.steer){return Math.abs(angle)<.045;}
   head(q=this.jack,angle=this.steer){return {...q,a:q.a+angle};}
   grip(key){return localPoint(key==='jack'?this.head():this[key],0,key==='green'?-.733:-.592);}
   near(x,y,clear){
@@ -427,6 +434,9 @@ export class Freight {
     if(green?this.tilt<.32:this.lift!==(this.raised?.12:0))return;
     const n=Math.ceil(dt*120),h=dt/n;
     this.blocked=false;
+    const fixed=green?pump(this.jack):truck(this.green);
+    const clearOperator=(base,x,y)=>this.freeFloor(x,y)&&!circle(this.ice.bin,x,y)&&
+      !circle(fixed,x,y)&&!circle(base,x,y)&&!overlaps(this.cart,x,y,.21);
     for(let i=0;i<n;i++){
       const target=forward*(green?1.32:this.raised?.92:1.1);
       const accel=(Math.abs(target)<Math.abs(this.speed)||target*this.speed<0?4:2)*h;
@@ -435,17 +445,24 @@ export class Freight {
       // Both trucks use the green trolley's reversed horizontal input,
       // including while pulling. The jack tiller pivots at the rear axle.
       const turn=-right*h*1.8;
-      let da=turn,wheel=0;
+      let da=turn;
       if(!green){
-        // Pallet runners constrain the forks, never the steering head.
+        // Swing the tiller and twin wheels about the kingpin even at rest.
+        // Only rolling turns the deck. Both directions keep the A/D mapping.
+        const limit=80*Math.PI/180;
+        const wheel=Math.max(-limit,Math.min(limit,this.steer+turn));
+        // Check the operator's sweep separately so a stopped fork or pallet
+        // cannot lock the steering. Do not move the load during a dry turn.
+        if(wheel!==this.steer){
+          if(clearOperator(deck(this.board),...localPoint(this.head(q,wheel),0,-.592)))this.steer=wheel;
+          else this.blocked=true;
+        }
+        if(!ds)continue;
         const guided=!this.raised&&hits(pump(q),deck(this.board));
-        if(guided&&turn){da=0;this.blocked=true;}
-        const limit=.50;
-        wheel=Math.max(-limit,Math.min(limit,this.steer+turn*(guided?1:.65)));
+        da=guided||this.straight()?0:Math.abs(ds)*Math.sin(this.steer)*1.65;
       }
-      if(!ds&&!da&&(green||wheel===this.steer))continue;
+      if(!ds&&!da)continue;
       let next=offset({...q,a:q.a+da},ds),board=this.board;
-      const fixed=green?pump(this.jack):truck(this.green);
       if(!green){
         if(this.raised)board=offset(next,.87);
         else if(hits(pump(next),deck(board))){
@@ -460,14 +477,14 @@ export class Freight {
         }
       }
       const body=green?truck(next):pump(next),base=deck(board);
-      const [x,y]=localPoint(green?next:this.head(next,wheel),0,green?-.733:-.592);
+      const [x,y]=localPoint(green?next:this.head(next),0,green?-.733:-.592);
       const valid=b=>this.ice.clear(b)&&fits(b,this.cases,this.pails)&&!hits(b,cart)&&!hits(b,fixed);
       if(!valid(body)||(green?hits(body,base):this.raised&&!valid(base))||
-         !this.freeFloor(x,y)||circle(this.ice.bin,x,y)||circle(fixed,x,y)||circle(base,x,y)||overlaps(this.cart,x,y,.21)){
+         !clearOperator(base,x,y)){
         this.speed=0;this.blocked=true;break;
       }
       Object.assign(q,next);this.board=board;
-      if(green)this.roll+=ds/.13;else this.steer=wheel;
+      if(green)this.roll+=ds/.13;
     }
   }
   draw(parts,player,carryHeight=1.085){
