@@ -1,4 +1,4 @@
-import {taps,bucketHomes} from './pallet.mjs?v=33r';
+import {taps,bucketHomes} from './pallet.mjs?v=33s';
 export function taskProps(T,scene,parts){
   const drawMop=mopProps(T,scene,parts);
   const sets=bucketHomes.map((_,i)=>Object.fromEntries(['CatchPail','Bail','Level','Warning','Drip'].map(k=>{

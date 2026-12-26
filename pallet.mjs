@@ -257,6 +257,17 @@ function fits(q,cases,pails){
   return q.x-w>=-1.2&&q.x+w<=8.39&&q.y-h>=-3.94&&q.y+h<=11.11&&
     !cases.some(r=>hits(q,r))&&!pails.some(([x,y,r=.16])=>circle(q,x,y,r));
 }
+// Rolling constraint at the midpoint of the two pairs of fork rollers.
+// The tiller controls the path of the steering axle, not the deck centre.
+const wheelbase=1.7-(.33+.413)/2;
+export const jackLimit=80*Math.PI/180;
+function rollJack(q,travel,steer){
+  if(!steer)return offset(q,travel);
+  const yaw=-travel*Math.sin(steer)/wheelbase;
+  const half=yaw/2,chord=travel*Math.sin(half)/half;
+  const direction=q.a+steer+half;
+  return pose(q.x+chord*Math.sin(direction),q.y+chord*Math.cos(direction),q.a+yaw);
+}
 export class Freight {
   constructor(fixtures,pails,cart,freeFloor){
     this.cases=fixtures.map(([l,r,b,t])=>rect(pose((l+r)/2,(b+t)/2,0),(r-l)/2,(t-b)/2));
@@ -429,7 +440,7 @@ export class Freight {
     this.lift=approach(h,this.raised?.12:0,dt*.32);
     return old!==this.tilt||h!==this.lift;
   }
-  drive(forward,right,dt){
+  drive(forward,right,dt,steerTarget=null){
     const green=this.held==='green',q=this[this.held],cart=flat(this.cart);
     if(green?this.tilt<.32:this.lift!==(this.raised?.12:0))return;
     const n=Math.ceil(dt*120),h=dt/n;
@@ -439,18 +450,19 @@ export class Freight {
       !circle(fixed,x,y)&&!circle(base,x,y)&&!overlaps(this.cart,x,y,.21);
     for(let i=0;i<n;i++){
       const target=forward*(green?1.32:this.raised?.92:1.1);
-      const accel=(Math.abs(target)<Math.abs(this.speed)||target*this.speed<0?4:2)*h;
+      const braking=Math.abs(target)<Math.abs(this.speed)||target*this.speed<0;
+      const accel=(braking?(green?4:9):2)*h;
       this.speed+=Math.max(-accel,Math.min(accel,target-this.speed));
       const ds=this.speed*h;
       // Both trucks use the green trolley's reversed horizontal input,
       // including while pulling. The jack tiller pivots at the rear axle.
       const turn=-right*h*1.8;
-      let da=turn;
+      let next,board=this.board;
       if(!green){
         // Swing the tiller and twin wheels about the kingpin even at rest.
         // Only rolling turns the deck. Both directions keep the A/D mapping.
-        const limit=80*Math.PI/180;
-        const wheel=Math.max(-limit,Math.min(limit,this.steer+turn));
+        const change=steerTarget===null?turn:Math.max(-1.8*h,Math.min(1.8*h,steerTarget-this.steer));
+        const wheel=Math.max(-jackLimit,Math.min(jackLimit,this.steer+change));
         // Check the operator's sweep separately so a stopped fork or pallet
         // cannot lock the steering. Do not move the load during a dry turn.
         if(wheel!==this.steer){
@@ -459,10 +471,11 @@ export class Freight {
         }
         if(!ds)continue;
         const guided=!this.raised&&hits(pump(q),deck(this.board));
-        da=guided||this.straight()?0:Math.abs(ds)*Math.sin(this.steer)*1.65;
+        next=rollJack(q,ds,guided||this.straight()?0:this.steer);
+      }else{
+        if(!ds&&!turn)continue;
+        next=offset({...q,a:q.a+turn},ds);
       }
-      if(!ds&&!da)continue;
-      let next=offset({...q,a:q.a+da},ds),board=this.board;
       if(!green){
         if(this.raised)board=offset(next,.87);
         else if(hits(pump(next),deck(board))){

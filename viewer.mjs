@@ -1,7 +1,7 @@
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33r';
-import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33r';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33s';
+import {jackLimit,palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33s';
 import {rig} from './rig.mjs?v=33r';
 import {setupPhone} from './phone.mjs?v=33h';
 import {cutaway} from './walls.mjs?v=33g';
@@ -434,6 +434,9 @@ async function main() {
   const thumb = byId('thumb');
   const input = new T.Vector2();
   let stickPointer = null;
+  const travel=byId('travel'),steering=byId('steering');
+  const fingers=new Map();
+  let steerTarget=null;
   let drag = null;
   const station = byId('station');
   const glow=focusLight(T,renderer);
@@ -770,6 +773,7 @@ async function main() {
     primaryKey=key;primaryLabel=label;
     tasks();
     explore.textContent=inside()?'返出嚟':'入工作區';
+    syncDrivePad();
     const held=driving()||carrying()||busy();
     explore.disabled=byId('face').disabled=held;
     target.visible=key==='order'&&stage==='deliver';
@@ -808,6 +812,9 @@ async function main() {
     if((freight.held==='green'||jack)&&!freight.blocked){
       const steering=touchMode?'左撥右轉 · 右撥左轉':'A 右轉 · D 左轉';
       hint=jack&&!freight.straight()?steering+' · 反方向回軚':jack&&!freight.raised?hint+' · '+steering:(touchMode?'上推下拉':'W 推 · S 拉')+' · '+steering;
+    }
+    if(touchMode&&driving()&&!cartBox.blocked&&!freight.blocked){
+      hint=jack&&!freight.straight()?'滑返中間回軚':jack&&!freight.raised&&!freight.seated()?'對準卡板推到底':'';
     }
     byId('hint').textContent=hint;
   }
@@ -879,6 +886,7 @@ async function main() {
     explore.hidden = !walking;
     byId('help').hidden = !walking;
     stick.hidden = !walking;
+    syncDrivePad();
     byId('face').hidden = !walking && mode!=='face';
     byId('face').textContent = mode === 'face' ? '返去行路' : '睇角色';
     byId('summary').hidden = mode !== 'done';
@@ -946,6 +954,11 @@ async function main() {
       actor.position.copy(pos(...freight.grip('green'),0));
       pitch=-.84;yaw=-freight.green.a;
     }
+    if(practice==='cart'){
+      Object.assign(cartBox,{x:4.5,y:3.5,a:0});drawCart(cartBox);
+      actor.position.copy(pos(...localPoint(cartBox,0,-.92),0));
+      pitch=-.54;yaw=0;
+    }
     if(practice==='green'){
       Object.assign(freight.green,{x:4.48,y:3.52,a:0});
       actor.position.copy(pos(...freight.grip('green'),0));
@@ -957,7 +970,7 @@ async function main() {
       yaw=-1.08;
     }
     actor.rotation.y = yaw + Math.PI;
-    if(practice==='jack'||practice==='storage')yaw+=.82;
+    if(practice==='jack'||practice==='storage'||practice==='cart')yaw+=.82;
     setMode('walk');
     // Optional close views use the same stock and release actions as normal play.
     if(practice==='carrybox'||practice==='carrybasket'){
@@ -1316,6 +1329,12 @@ async function main() {
   byId('phone').addEventListener('click',e=>{if(flying()||busy()||driving()||carrying()||bagInHand())e.stopImmediatePropagation();},true);
   function releaseStick() {
     stickPointer = null;
+    for(const [rail,id] of fingers){
+      if(rail.hasPointerCapture(id))rail.releasePointerCapture(id);
+      rail.classList.remove('active');
+    }
+    fingers.clear();steerTarget=null;
+    syncDrivePad();
     follow.basis(yaw,0,0);
     input.set(0,0);
     thumb.style.transform = '';
@@ -1329,6 +1348,58 @@ async function main() {
   }
 
   window.addEventListener('blur', () => { stopInput(); route = []; lastMouse = null; });
+  function showRail(rail,value){
+    const percent=Math.round(value*100);
+    rail.style.setProperty('--pos',(50+percent/2)+'%');
+    rail.setAttribute('aria-valuenow',rail===travel?-percent:percent);
+    const label=rail.querySelector(value<0?'span:first-child':'span:last-child').textContent;
+    rail.setAttribute('aria-valuetext',percent?label+' '+Math.abs(percent)+'%':rail===travel?'停':'直行');
+  }
+  function syncDrivePad(){
+    const active=mode==='walk'&&driving();
+    document.documentElement.classList.toggle('driving',active);
+    if(!active)return;
+    const cart=cartBox.held;
+    steering.firstElementChild.textContent=cart?'左轉':'右轉';
+    steering.lastElementChild.textContent=cart?'右轉':'左轉';
+    if(!fingers.has(travel))showRail(travel,0);
+    if(!fingers.has(steering))showRail(steering,freight.held==='jack'?-(steerTarget??freight.steer)/jackLimit:0);
+  }
+  // Each thumb owns just one axis. Moving, releasing or cancelling either
+  // pointer must leave the other axis and any camera drag alone.
+  for(const rail of [travel,steering]){
+    const vertical=rail===travel;
+    function slide(e){
+      if(fingers.get(rail)!==e.pointerId)return;
+      const r=rail.querySelector('i').getBoundingClientRect();
+      const raw=2*(vertical?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width)-1;
+      const value=Math.abs(raw)<.11?0:T.MathUtils.clamp(raw,-1,1);
+      if(vertical)input.y=value;
+      else if(freight.held==='jack')steerTarget=-value*jackLimit;
+      else input.x=value;
+      showRail(rail,value);
+    }
+    rail.addEventListener('pointerdown',e=>{
+      if(mode!=='walk'||!driving()||fingers.has(rail))return;
+      e.preventDefault();route=[];
+      fingers.set(rail,e.pointerId);rail.setPointerCapture(e.pointerId);
+      rail.classList.add('active');slide(e);
+    });
+    rail.addEventListener('pointermove',slide);
+    for(const event of ['pointerup','pointercancel','lostpointercapture']){
+      rail.addEventListener(event,e=>{
+        if(fingers.get(rail)!==e.pointerId)return;
+        fingers.delete(rail);rail.classList.remove('active');
+        if(vertical)input.y=0;
+        else{
+          input.x=0;
+          if(event!=='pointerup')steerTarget=null;
+        }
+        syncDrivePad();
+      });
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopInput();});
   function moveStick(event) {
     if (event.pointerId !== stickPointer) return;
     const rect = stick.getBoundingClientRect();
@@ -1507,7 +1578,12 @@ async function main() {
       if(latch>0)latch=Math.max(0,latch-dt);
       else if(flat)drive(q,forward,right,dt,
         (p,u,v)=>cartFits(p,obstacles,pails)&&freeFloor(u,v)&&freight.clearCart(p,u,v));
-      else freight.drive(forward,right,dt);
+      else {
+        freight.drive(forward,right,dt,steerTarget);
+        if(steerTarget!==null&&!fingers.has(steering)&&(freight.blocked||freight.steer===steerTarget)){
+          steerTarget=null;syncDrivePad();
+        }
+      }
       const [hx,hy]=flat?localPoint(q,0,-.92):freight.grip(freight.held);
       actor.position.lerp(pos(hx,hy,0),t);
       const align=Math.PI-(freight.held==='jack'?freight.head().a:q.a)-actor.rotation.y;
