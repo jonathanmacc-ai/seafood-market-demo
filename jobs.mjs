@@ -1,6 +1,6 @@
-import {taps,drains,bucketHomes} from './pallet.mjs?v=33n';
+import {taps,bucketHomes} from './pallet.mjs?v=33o';
 export function taskProps(T,scene,parts){
-  const drawMop=mopProps(T,scene);
+  const drawMop=mopProps(T,scene,parts);
   const sets=bucketHomes.map((_,i)=>Object.fromEntries(['CatchPail','Bail','Level','Warning','Drip'].map(k=>{
     const m=i?parts[k].clone():parts[k];if(i)scene.add(m);return [k,m];
   })));
@@ -21,9 +21,12 @@ export function taskProps(T,scene,parts){
     film.children[0].material=spillM;
     return film;
   });
+  parts.pails=sets.map(o=>[o.CatchPail,o.Bail]);
+  parts.puddles=pools.map(o=>o[0]);
   const vec=(x,y,h)=>new T.Vector3(x,h,-y);
   const up=new T.Vector3(0,1,0);
   const ring=new T.Mesh(new T.RingGeometry(.116,.136,40),new T.MeshBasicMaterial({color:0x73fada,side:T.DoubleSide}));
+  parts.waterSpot=ring;
   ring.rotation.x=-Math.PI/2;scene.add(ring);
   return (s,p,grip)=>{
     drawMop(s,p,grip);
@@ -92,9 +95,11 @@ export function taskProps(T,scene,parts){
       Shovel.quaternion.setFromUnitVectors(up,aim.negate());
     }
     Pour.visible=pour>0&&pour<.8&&pour>.16;
-    ring.visible=s.bucket>=0&&(water[s.bucket]>0||s.target()>=0);
+    const drain=s.bucket>=0&&water[s.bucket]>0?s.nearDrain(p):null;
+    const site=s.bucket>=0?s.nearTap(p):-1;
+    ring.visible=!!drain||site>=0;
     if(ring.visible){
-      const [x,y]=!water[s.bucket]?taps[s.target()]:drains.reduce((a,b)=>Math.hypot(a[0]-p.x,a[1]-p.y)<Math.hypot(b[0]-p.x,b[1]-p.y)?a:b);
+      const [x,y]=drain||taps[site];
       ring.position.copy(vec(x,y,.017));
     }
     sets.forEach(({CatchPail:b,Bail:handle,Level:l,Warning:w,Drip:d},i)=>{
@@ -127,9 +132,10 @@ export function taskProps(T,scene,parts){
 }
 
 // Swivel castors, a slotted press, hinged lever and a removable cotton mop.
-function mopProps(T,scene){
+function mopProps(T,scene,parts){
   const group=parent=>{const g=new T.Group();parent.add(g);return g;};
   const cart=group(scene),press=group(cart),pole=group(scene),yarn=group(scene);
+  parts.mopCart=[cart,pole,yarn];
   const material=(color,metalness=.06,roughness=.42)=>new T.MeshStandardMaterial({color,metalness,roughness});
   const gold=material(0xffb308),rim=material(0xffd12e),deep=material(0x92510c),rubber=material(0x26272a);
   const steel=material(0xb2bcc3,.7,.27),red=material(0xde3220),wood=material(0xd5aa70),cotton=material(0xe5e3d9,0,.93);

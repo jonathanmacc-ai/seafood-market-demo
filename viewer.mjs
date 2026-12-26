@@ -1,6 +1,7 @@
+import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33n';
-import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33n';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33o';
+import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33o';
 import {rig} from './rig.mjs?v=33k';
 import {setupPhone} from './phone.mjs?v=33h';
 import {cutaway} from './walls.mjs?v=33g';
@@ -426,7 +427,7 @@ async function main() {
   let stickPointer = null;
   let drag = null;
   const station = byId('station');
-  const marker = byId('marker');
+  const glow=focusLight(T,renderer);
   const action = byId('action');
   const fish = byId('fish');
   const notice = byId('notice');
@@ -439,7 +440,7 @@ async function main() {
     const pan=bounds.getCenter(new T.Vector3());
     pan.y=bounds.max.y+.003;
     const x=pan.x,y=-pan.z;
-    return {name:i?'短冰檯磅':'長冰檯磅',action:'磅重',pan,sign:[x,y,2.02],
+    return {mesh:geometry.getObjectByName(name),name:i?'短冰檯磅':'長冰檯磅',action:'磅重',pan,sign:[x,y,2.02],
       at:i?[x,y+.84]:[x-1.15,y],facing:i?0:Math.PI/2,
       eye:i?pos(x+.23,y+1.28,2.01):pos(x+1.30,y-.39,2.01),
       aim:pos(x,y,1.84)};
@@ -502,8 +503,7 @@ async function main() {
     new T.MeshBasicMaterial({color:0xffb744, side:T.DoubleSide}));
   target.rotation.x = -Math.PI / 2;
   scene.add(target);
-  const highlight = new T.Box3Helper(new T.Box3(), 0xffc750);
-  scene.add(highlight);
+  let selectedDisplay=null;
   let orders, receipt, selected, quantity, stage, mode, route, arrived;
   let dirty = true;
   let yaw = 0;
@@ -649,36 +649,61 @@ async function main() {
     if(bagInHand()||driving()||s.working||freight.squat)return opts;
     if(s.basket)return s.atHome(p)?[['r','放地下']]:opts;
     if(carrying())return support()?[['r','放地下']]:opts;
-    if(s.tool==='tow')return [['m','攞地拖'],['i','去中庭']];
-    if(s.tool==='mop'){
-      if(!s.soaked&&s.nearMop(p))opts.push(['m','拖黃車']);
-      if(!s.nearMop(p))opts.push(['i','返黃車']);
-      return opts;
-    }
+    if(s.tool==='tow')return [['m','攞地拖']];
+    if(s.tool==='mop')return !s.soaked&&s.nearMop(p)?[['m','拖黃車']]:[];
     if(s.bucket>=0){
-      if(s.water[s.bucket])opts.push(['i','去水位']);
-      else if(s.target()>=0)opts.push(['i','返滴水位']);
-      opts.push(['r','放地下']);
+      if(s.nearDrain(p)||s.nearTap(p)>=0)opts.push(['r','放地下']);
     }else if(!s.tool){
       if(s.nearBasket(p))opts.push(['c','拎紅籃']);
       if(s.nearBucket(p)>=0)opts.push(['v','拎水桶']);
       if(near(s.hook))opts.push(['h','攞鐵鈎']);
       if(near(s.spade))opts.push(['g','攞冰鏟']);
-      if(!opts.length)opts.push(['i','去攞鐵鈎']);
-      if(s.nearMop(p)||s.spill.slice(0,3).some(v=>v>0))opts.push(['m',s.nearMop(p)?'攞地拖':'搵黃車']);
+      if(s.nearMop(p))opts.push(['m','攞地拖']);
     }else{
-      if(s.tool==='hook'&&s.canHook(p))opts.push(['h',s.drag?'鬆鈎':'勾藍籃']);
+      if(s.tool==='hook'&&(s.canHook(p)||s.drag))opts.push(['h',s.drag?'鬆鈎':'勾藍籃']);
       if(s.tool==='spade'&&s.canFill(p)&&!s.full)opts.push(['g','鏟冰落籃']);
-      if(s.drag&&s.full&&p.y<7.55)opts.push(['i','拖返冰檯']);
-      else if((!s.canHook(p)||s.drag)&&!s.canFill(p)&&!(s.full&&s.drag))opts.push(['i',s.drag||s.tool==='spade'?'去製冰櫃':'去藍籃']);
-      opts.push(['r',s.tool==='hook'?'掛鈎':'放鏟']);
+      if(s.freeRack(p))opts.push(['r',s.tool==='hook'?'掛鈎':'放鏟']);
     }
     return opts;
   }
-  const primary=()=>freight.ice.interaction(player(),inReach(),support(),bagInHand());
+  // The HUD, touch action, keyboard and glow must agree about reach.
+  function primary(handle=inReach(),site=bagInHand()?'':support()){
+    const result=freight.ice.interaction(player(),handle,site,bagInHand());
+    if(result[0]==='order'&&!inStationRange())return ['',''];
+    if(result[0]==='i')return ['',''];
+    return result;
+  }
+  function focusTargets(){
+    if(mode==='station')return selectedDisplay?[selectedDisplay]:null;
+    if(mode!=='walk'||phone.open||phone.reading||flying()||!primaryKey)return;
+    const s=freight.ice,p=player();
+    const vehicles={green:[parts.Green,parts.Tyres],jack:[parts.Jack,parts.Links,parts.Forks,parts.Rollers],cart:[cart],board:[parts.Board]};
+    switch(primaryKey){
+      case 'grip':return driving()?null:vehicles[nearBar];
+      case 'e':case 'q':return vehicles.board;
+      case 'b':{
+        if(carrying())return vehicles[nearby];
+        const box=nearby==='floor'?freight.groundBox(p):nearby==='board'?
+          freight.boardStack(p,false)?.boxes[0]:freight.stack(nearby)[0];
+        return [parts.boxes[freight.boxes.indexOf(box)]];
+      }
+      case 'v':return s.bucket<0?parts.pails[s.nearBucket(p)]:[parts.waterSpot];
+      case 'basket':return s.basket?null:[s.nearBasket(p)?.g];
+      case 'tow':return parts.mopCart;
+      case 'park':case 'wring':return s.nearMop(p)?[parts.mopCart[0]]:null;
+      case 'wipe':return [parts.puddles[s.wetSpot(p)]];
+      case 'h':return s.tool?[parts.BlueBin]:[parts.Hook,parts.HookBend];
+      case 'g':return s.tool?[parts.BlueBin]:[parts.Shovel];
+      case 'order':
+        if(stage==='weigh')return [stations.weigh.mesh];
+        if(stage==='deliver')return [target];
+        if(p.x<2.1)return [geometry.getObjectByName('Corner salmon heads')];
+        return items.filter(item=>Math.abs(item.position.x-p.x)<.52);
+    }
+  }
   let primaryKey='',primaryLabel='';
   function tasks(){
-    const s=freight.ice,opts=taskOptions().filter(([k])=>(k==='c'?'basket':k)!==primaryKey),key=JSON.stringify(opts)+s.full+s.tool+s.drag+s.bucket+s.working;
+    const s=freight.ice,opts=taskOptions().filter(([k])=>(k==='c'?'basket':k)!==primaryKey),key=JSON.stringify(opts)+s.full+s.tool+s.drag+s.bucket+s.working+driving()+busy();
     if(lastTask===key)return;
     lastTask=key;
     byId('tasks').replaceChildren(...opts.map(([k,name])=>{
@@ -729,34 +754,35 @@ async function main() {
   cargo.addEventListener('click',()=>freight.held==='jack'?toggleGrip():loading('b'));
   function updatePrompt() {
     const next=stations[stage],s=freight.ice;
-    if(stage==='weigh')target.position.set(next.at[0],.015,-next.at[1]);
     arrived=inStationRange();
     nearBar=inReach();
     nearby=bagInHand()?'':support();
-    const [key,label]=s.interaction(player(),nearBar,nearby,bagInHand());
+    const [key,label]=primary(nearBar,nearby);
     primaryKey=key;primaryLabel=label;
     tasks();
     explore.textContent=inside()?'返出嚟':'入工作區';
     const held=driving()||carrying()||busy();
     explore.disabled=byId('face').disabled=held;
-    target.visible=!held;
-    marker.textContent=next.name;
+    target.visible=key==='order'&&stage==='deliver';
+    const showOrder=key==='order'||bagInHand();
+    byId('ticket').hidden=!showOrder;
+    dirty=true;
     action.hidden=!key;
-    action.innerHTML=(label||(arrived?next.action:'行去'+next.name))+' <kbd>E</kbd>';
+    action.innerHTML=key?(label||next.action)+' <kbd>E</kbd>':'';
     const jack=freight.held==='jack';
     cargo.hidden=jack?key==='grip':!!s.busy||!nearby||key==='b';
     cargo.disabled=false;
     cargo.innerHTML=jack?'放手 <kbd>R</kbd>':'搬起紙箱 <kbd>B</kbd>';
     let hint='';
-    if(s.working||freight.squat)hint=label;
+    if(!key||s.working||freight.squat)hint=label||'';
     else if(s.basket)hint='E 放低紅籃 · R 放地下';
     else if(key==='basket')hint='連貨一齊拎';
     else if(s.tool==='tow')hint='WASD 拖車 · M 停車攞地拖';
     else if(s.tool==='mop')hint=s.soaked?'地拖濕透 · 返黃車撳 E 扭乾':key==='wipe'?'E 來回拖地':'行近積水撳 E 吸水';
     else if(key==='tow')hint='E 拖黃車 · M 攞地拖';
-    else if(s.bucket>=0)hint=s.water[s.bucket]?'I 去黑色去水位 · R 放地下':s.target()>=0?'I 返'+tapNames[s.target()]+'接水 · R 放地下':'搵空位放低水桶';
+    else if(s.bucket>=0)hint=s.water[s.bucket]&&s.nearDrain(player())?'向前倒入去水位':s.nearTap(player())>=0?'對準滴水位':'搵空位放低水桶';
     else if(s.tool==='spade')hint=s.full?'冰已裝好，放低冰鏟':'喺製冰櫃前鏟冰入藍籃';
-    else if(s.drag)hint=s.full?'拖緊滿籃冰':s.canFill(player())?'掛好鐵鈎，再攞綠色冰鏟':'拖藍籃到製冰櫃';
+    else if(s.drag)hint=s.full?'拖緊滿籃冰':s.canFill(player())?'掛好鐵鈎，再攞綠色冰鏟':'拖緊藍籃';
     else if(s.tool)hint='用鐵鈎勾住籃嘅手抽窿';
     else if(carrying())hint=nearby?'E 放上去 · R 放地下':'E 蹲低放箱';
     else if(driving())hint=jack&&!freight.raised?
@@ -768,7 +794,7 @@ async function main() {
       const id=s.nearBucket(player()),site=s.sites.indexOf(id);
       hint=(site>=0?tapNames[site]:'後備桶')+' · '+Math.floor(100*s.water[id])+'%';
     }
-    else if(key==='order')hint=arrived?'已到'+next.name:stage==='pick'?'入員工通道，喺短冰檯後面揀魚':stage==='weigh'?'將魚放上電子磅，對啱重量':'將包好嘅魚交畀'+current().customer;
+    else if(key==='order')hint='已到'+next.name;
 
     if((freight.held==='green'||jack)&&!freight.blocked){
       const steering=touchMode?'左撥右轉 · 右撥左轉':'A 右轉 · D 左轉';
@@ -839,6 +865,7 @@ async function main() {
     const atStation = mode === 'station';
     for(const ob of overhead)ob.visible=!(atStation&&stage==='pick');
     station.hidden = !atStation;
+    if(!walking)byId('waterAlert').hidden=true;
     byId('controls').hidden = !walking;
     explore.hidden = !walking;
     byId('help').hidden = !walking;
@@ -851,8 +878,7 @@ async function main() {
     scalePad.hidden=byId('takeBag').hidden=!panBag.visible;
     actor.visible = !atStation || stage==='deliver';
     target.visible = walking;
-    highlight.visible = false;
-    marker.hidden = !walking;
+    selectedDisplay=null;
     portions.clear();
     parcel.visible = (walking&&bagInHand())||(atStation&&stage==='deliver');
     updateTicket();
@@ -918,14 +944,14 @@ async function main() {
       yaw=-1.08;
     }
     actor.rotation.y = yaw + Math.PI;
+    if(practice==='jack')yaw+=.82;
     setMode('walk');
   }
 
   function selectFish(index,corner=false) {
     selected = products[index];
     quantity = 1;
-    highlight.box.setFromObject(corner?geometry.getObjectByName('Corner salmon heads'):items[index]);
-    highlight.visible = true;
+    selectedDisplay=corner?geometry.getObjectByName('Corner salmon heads'):items[index];
     for (const [i, button] of Array.from(fish.children).entries()) {
       button.setAttribute('aria-pressed', String(i === index));
     }
@@ -1131,12 +1157,8 @@ async function main() {
       const nearest=closestScale(actor.position);
       if(!nearest){byId('hint').textContent='去電子磅條路有嘢擋住';return;}
       stations.weigh=nearest.station;updatePrompt();
-      if(!arrived){stopInput();route=nearest.path;return;}
     }
     if (inStationRange()) return openStation();
-    stopInput();
-    route = walkRoute(actor.position,destination());
-    if (!route.length) byId('hint').textContent='條路唔通，試吓推開架車';
   }
   explore.addEventListener('click', () => {
     if(flying()||busy())return;
@@ -1145,7 +1167,6 @@ async function main() {
     if (!route.length) byId('hint').textContent='條路唔通，試吓推開架車';
   });
   action.addEventListener('click', interact);
-  marker.addEventListener('click', orderAction);
   byId('confirm').addEventListener('click', confirm);
   byId('takeBag').onclick=()=>setMode('walk');
   byId('cancel').addEventListener('click', cancel);
@@ -1257,7 +1278,7 @@ async function main() {
 
     } else if (!event.repeat && (key === 'e' || key === ' ' || key === 'enter')) {
       event.preventDefault();
-      if(key==='enter'&&!busy()&&!carrying())orderAction();else interact();
+      interact();
     } else if (key === 'escape' && mode === 'station') cancel();
     else if (key === 'escape' && mode === 'face') setMode('walk');
     else if (mode === 'station' && stage === 'weigh' && ['a','d','-','+','='].includes(key)) {
@@ -1435,12 +1456,6 @@ async function main() {
       Math.tan(T.MathUtils.degToRad(fov/2)),horizontal/aspect))));
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    if (mode === 'walk') {
-      const point = pos(...stations[stage].sign).project(camera);
-      marker.hidden = !!phone.reading||jump.air||jump.land>0||busy() || driving() || carrying() || nearBar || point.z >= 1 || Math.abs(point.x) > .82 || Math.abs(point.y) > .77 || arrived;
-      marker.style.left = (point.x+1)*50+'%';
-      marker.style.top = Math.max(16,(1-point.y)*50)+'%';
-    }
     return settling;
   }
 
@@ -1599,7 +1614,7 @@ async function main() {
         shadow.material.opacity=.26/(1+Math.max(0,jump.feet-floor)*2);
         dirty=true;lastDrops=now;
       }
-      const warns=taps.map((_,i)=>ice.warning(i)).filter(Boolean).join('\n');
+      const warns=taps.map(([x,y],i)=>Math.hypot(actor.position.x-x,actor.position.z+y)<1.6?ice.warning(i):'').filter(Boolean).join('\n');
       const alert=byId('waterAlert');alert.hidden=!warns;
       if(warns&&alert.textContent!==warns)alert.textContent=warns;
     }
@@ -1654,6 +1669,7 @@ async function main() {
       }
       drawBaskets(ice,player());freight.draw(parts,player());drawTasks(ice,player(),hand.localToWorld(new T.Vector3(0,.075/worker.scale.x,0)));
       renderer.render(scene,camera);
+      glow(camera,focusTargets());
     }
     requestAnimationFrame(tick);
   }

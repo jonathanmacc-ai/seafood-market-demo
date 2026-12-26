@@ -35,9 +35,6 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 #ticket strong{display:block;font-size:23px;font-weight:850;padding-top:7px}
 #request{font-size:15px;font-weight:600;line-height:1.7}
 #held{font-size:13px;display:block;color:#1b6455;padding-top:6px}
-#marker{position:absolute;top:0;left:0;transform:translate(-50%,-100%);background:var(--orange);color:var(--ink);padding:7px 13px;box-shadow:0 3px 12px #0a191c55;border:none;white-space:nowrap}
-#marker:after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:8px solid transparent;border-top-color:var(--orange)}
-#marker:hover{background:#ffd07b}
 #controls{position:absolute;bottom:22px;display:grid;gap:8px;justify-items:end;right:22px;max-width:94%;width:max-content}
 #hint{font-size:15px;background:#0b2325e8;color:#fff5dc;padding:9px 16px;border-radius:7px;text-align:center;max-width:100%;line-height:1.5}
 #cargo{padding:12px 18px}#cargo:disabled{opacity:.6}#action{font-size:18px;min-width:196px;padding:13px 22px;box-shadow:0 5px 18px #09141544}
@@ -74,7 +71,7 @@ button:disabled{opacity:.5;cursor:default}
 #moveKeys{display:none}
 #tasks button{font-size:14px;padding:9px 12px}
 #tasks kbd{border-color:#8ba89e}
-#waterAlert{white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.5;background:#981f2a;color:white;padding:4px 7px;font-size:13px;margin-top:5px;border-radius:4px}
+#waterAlert{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:pre-line;font-variant-numeric:tabular-nums;line-height:1.5;background:#981f2a;color:white;padding:4px 7px;font-size:13px;margin-top:5px;border-radius:4px}
 html.touch #moveKeys{display:flex}
 #moveKeys button{min-width:60px;min-height:43px}
 #run[aria-pressed=true]{background:#ffe2a1;color:#123}
@@ -93,7 +90,7 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
  #station{padding:12px 10px}#station h2{font-size:16px;margin:0 0 8px}
  #fish{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}#fish button{font-size:12px;padding:8px 2px;white-space:normal;line-height:1.2}
  #readout{gap:8px;flex-wrap:wrap;margin-bottom:8px}#weight{font-size:17px;padding:9px}#notice{font-size:13px;margin:6px 0 9px}
- #marker{font-size:13px}#station .row button{font-size:14px;min-width:80px;padding:9px}
+ #station .row button{font-size:14px;min-width:80px;padding:9px}
  #fish button{min-height:52px}
 }
 @media(max-height:500px){
@@ -110,7 +107,7 @@ html.touch #controls{left:auto;right:max(14px,env(safe-area-inset-right));transf
 #dismiss{border:0;background:#ffffff12;border-radius:50%;width:36px;height:36px;padding:0;font-size:25px;line-height:1}
 .phoneModes{display:flex;gap:8px;margin-top:14px}
 .phoneModes button{flex:1;white-space:nowrap;padding:10px 3px;background:#ffc363;color:#112a2c}
-html.reading #controls,html.reading #explore,html.reading #marker{display:none}
+html.reading #controls,html.reading #explore,html.reading #waterAlert{display:none}
 html.reading #phone{color:#132a29;background:#ffc363}
 #record{width:100%;padding:14px 0;background:#102629;margin:8px 0 10px}
 #record i{display:inline-block;width:13px;height:13px;border-radius:50%;background:#ff594d;margin-right:12px;box-shadow:0 0 0 2px #102629,0 0 0 3px #ffeae4}
@@ -181,9 +178,9 @@ html.reading #phone{color:#132a29;background:#ffc363}
     <small><span id="customer"></span><span id="number"></span></small>
     <strong id="item"></strong>
     <div id="request"></div>
-    <div id="waterAlert" hidden></div><span id="held" hidden></span>
+    <span id="held" hidden></span>
   </section>
-  <button id="marker" hidden></button>
+  <div id="waterAlert" role="status" hidden></div>
   <div id="controls">
     <div id="hint" role="status"></div>
     <div id="tasks" hidden></div>
@@ -211,6 +208,6 @@ html.reading #phone{color:#132a29;background:#ffc363}
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=33n"></script>
+<script type="module" src="./viewer.mjs?v=33o"></script>
 </body>
 </html>
