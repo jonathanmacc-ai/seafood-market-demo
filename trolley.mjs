@@ -52,24 +52,57 @@ export function pushPose(T,worker) {
   const palm = new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),Math.PI/2+.21);
   // This rig has no finger joints. Curl the fingertips in hand bind space
   // and blend back to the open glove as the worker releases the rail.
+  // The scans have one rigid hand bone. Shape the glove in a common frame
+  // (+y along the fingers, +z into the palm) before skinning. The thumb
+  // stays on the side while the other digits cup the corner or the rim.
+  function carryGlove(v,sign,tray){
+    const across=v.x*sign,along=v.y,inward=v.z;
+    const t=T.MathUtils.smoothstep(along,0,.09);
+    const thumb=chen?0:T.MathUtils.smoothstep(-across,.05,.079)*T.MathUtils.smoothstep(inward,-.016,.015);
+    const width=across*(chen?.78:1);
+    const u=along*(chen?.89:1);
+    const curl=T.MathUtils.smoothstep(u,.084,.193)*(1-thumb);
+    const down=(tray?.033:.072)*Math.min(1,u/.112);
+    const depth=inward*(chen?.68:1);
+    const wrap=tray?.048:.083;
+    const drop=tray?.036:.034;
+    const angle=curl*1.65;
+    const tip=thumb*T.MathUtils.smoothstep(u,.055,.13);
+    const side=depth*Math.cos(angle)+wrap*curl+(tray?.022:0)*tip;
+    const y=down+width*(.78-.75*curl)+drop*Math.sin(angle)-depth*Math.sin(angle)+(tray?.047:0)*tip;
+    const z=Math.min(u,.11)*.85+Math.max(0,u-.11)*.35-width*(.61+.38*curl);
+    v.x+=t*(sign*y-v.x);
+    v.y+=t*(z-v.y);
+    v.z+=t*(side-v.z);
+  }
   const gloves=[];
   worker.traverse(mesh=>{
     if(!mesh.isSkinnedMesh)return;
     const g=mesh.geometry, {position,skinIndex}=g.attributes;
-    const closed=position.clone(),phoneGrip=position.clone();
+    const closed=position.clone(),phoneGrip=position.clone(),carton=position.clone(),tray=position.clone();
     let changed=false;
     for(const arm of arms){
       const roll=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),arm.sign*(chen ? Math.PI : -.82));
       arm.grip=palm.clone().multiply(roll);
+      arm.carry=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(
+        new T.Vector3(0,-arm.sign,0),new T.Vector3(0,0,1),new T.Vector3(-arm.sign,0,0)
+      )).multiply(roll);
       const joint=mesh.skeleton.bones.indexOf(arm.hand);
       if(joint<0)continue;
       const bind=mesh.skeleton.boneInverses[joint].clone().multiply(mesh.bindMatrix);
       const back=bind.clone().invert(),inv=roll.clone().invert(),v=new T.Vector3();
-      const scale=worker.scale.x;
+      const scale=worker.scale.x,finger=new T.Vector3();
       for(let i=0;i<position.count;i++){
         // The index can survive a rig correction with zero influence.
         if(skinIndex.getX(i)!==joint || !g.attributes.skinWeight.getX(i))continue;
         v.fromBufferAttribute(position,i).applyMatrix4(bind).multiplyScalar(scale).applyQuaternion(roll);
+        if(v.y>0){
+          for(const target of [carton,tray]){
+            carryGlove(finger.copy(v),arm.sign,target===tray);
+            finger.applyQuaternion(inv).divideScalar(scale).applyMatrix4(back);
+            target.setXYZ(i,finger.x,finger.y,finger.z);
+          }
+        }
         if(v.y<=.123 || v.x*arm.sign<-.073)continue;
         const t=(v.y-.123)/.043, r=.043-v.z;
         v.set(v.x,.123+r*Math.sin(t),.043-r*Math.cos(t));
@@ -80,7 +113,7 @@ export function pushPose(T,worker) {
       }
     }
     if(changed){
-      g.morphAttributes.position=[closed,phoneGrip];
+      g.morphAttributes.position=[closed,phoneGrip,carton,tray];
       mesh.updateMorphTargets();
       gloves.push(mesh);
     }
@@ -99,7 +132,7 @@ export function pushPose(T,worker) {
   const push=(amount,handle=false,lift=0)=>{
     for (const mesh of gloves){
       mesh.morphTargetInfluences[0]=handle?amount:0;
-      mesh.morphTargetInfluences[1]=0;
+      mesh.morphTargetInfluences.fill(0,1);
     }
     if(!amount)return;
     for (const {arm,elbow,hand,sign,grip} of arms) {
@@ -187,11 +220,17 @@ export function pushPose(T,worker) {
   }
   const joint=name=>worker.getObjectByName('mixamorig:'+name);
   const legs=['Left','Right'].map(side=>['UpLeg','Leg','Foot'].map(part=>joint(side+part)));
-  push.carton=({bend,grip,z,angle=0})=>{
+  // Derive the load height from the current shoulders. Use a fraction of
+  // the stride bob so both hands carry one stable, level load.
+  push.carryHeight=()=>{
+    const shoulders=arms.map(({arm})=>point(arm));
+    return 1.085+((shoulders[0].y+shoulders[1].y)*.5-1.345)*.6;
+  };
+  push.carry=(object,basket,{bend=0,grip=1}={})=>{
     if(bend>0){
       const anchors=legs.map(([,,foot])=>[point(foot),foot.getWorldQuaternion(new T.Quaternion())]);
       const hip=joint('Hips'),dest=point(hip);
-      dest.y-=.49*bend;dest.z-=.044*bend;
+      dest.y-=.57*bend;dest.z-=.012*bend;
       if(worker.parent)worker.parent.localToWorld(dest);
       hip.position.copy(hip.parent.worldToLocal(dest));
       legs.forEach(([thigh,knee,foot],i)=>{
@@ -199,25 +238,36 @@ export function pushPose(T,worker) {
         reachJoint(thigh,knee,foot,target,new T.Vector3((i?-1:1)*.37,-.1,1));
         foot.quaternion.copy(foot.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation));
       });
-      nod(joint('Spine'),1.105*bend,0);
-      nod(neck,-.39*bend,0);
+      nod(joint('Spine'),1.47*bend,0);
+      nod(neck,-.64*bend,0);
     }
     const contact=Math.max(grip,Math.min(1,bend*1.6));
     if(!contact)return;
-    for(const m of gloves)m.morphTargetInfluences[0]=grip*.95;
-    for(const {arm,elbow,hand,sign} of arms){
-      const rest=[arm,elbow,hand].map(j=>j.quaternion.clone());
-      const wrist=new T.Vector3(sign*(.025+.118*Math.cos(angle)+.055*(1-grip)),1.036-.721*bend,z-.096+sign*.118*Math.sin(angle));
-      reachJoint(arm,elbow,hand,wrist,new T.Vector3(sign*.75,-.58,-.78));
-      aim(hand,joint((sign>0?'Left':'Right')+'HandMiddle4'),-sign*.03,-.073,.101,1);
-      if(contact<1)[arm,elbow,hand].forEach((j,i)=>j.quaternion.slerp(rest[i],1-contact));
+    nod(joint('Spine'),.103*(1-bend)*contact,0);
+    nod(neck,.058*(1-bend)*contact,0);
+    // Mesh forward is -Z, actor forward is +Z. Read the rendered load,
+    // including its turn during a pickup, rather than chasing a fixed point.
+    const frame=object.getWorldQuaternion(new T.Quaternion())
+      .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI));
+    // Approach from either end of a carton without crossing the wrists.
+    if(!basket){
+      const facing=worker.parent.getWorldQuaternion(new T.Quaternion());
+      if(new T.Vector3(0,0,1).applyQuaternion(frame).dot(new T.Vector3(0,0,1).applyQuaternion(facing))<0)
+        frame.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI));
     }
-  };
-  push.tray=width=>{
-    for(const {arm,elbow,hand,sign} of arms){
-      const wrist=new T.Vector3(sign*(width*.5+.019),1.105,.355);
-      reachJoint(arm,elbow,hand,wrist,new T.Vector3(sign*.75,-.56,-.52));
-      aim(hand,joint((sign>0?'Left':'Right')+'HandMiddle4'),-sign*.045,-.057,.089,1);
+    const origin=object.getWorldPosition(new T.Vector3());
+    const half=basket?basket.width*.5:.18;
+    const height=basket?basket.h+.018:.092+.062*bend;
+    for(const m of gloves)m.morphTargetInfluences[basket?3:2]=contact;
+    for(const {arm,elbow,hand,sign,carry} of arms){
+      const rest=contact<1?[arm,elbow,hand].map(j=>j.quaternion.clone()):null;
+      const wrist=new T.Vector3(sign*(half+.035+.046*(1-contact)),height,-.134);
+      wrist.applyQuaternion(frame).add(origin);
+      worker.parent.worldToLocal(wrist);
+      reachJoint(arm,elbow,hand,wrist,new T.Vector3(sign*.58,-1,-.57));
+      hand.parent.getWorldQuaternion(parentQ).invert();
+      hand.quaternion.copy(parentQ.multiply(frame).multiply(carry));
+      if(rest)[arm,elbow,hand].forEach((j,i)=>j.quaternion.slerp(rest[i],1-contact));
     }
   };
   push.pick=(reach,wrap)=>{

@@ -1,12 +1,12 @@
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33o';
-import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33o';
-import {rig} from './rig.mjs?v=33k';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33p';
+import {palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33p';
+import {rig} from './rig.mjs?v=33p';
 import {setupPhone} from './phone.mjs?v=33h';
 import {cutaway} from './walls.mjs?v=33g';
 import {Follow} from './follow.mjs?v=30';
-import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33k';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33p';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
 import { ambience } from './ambience.mjs?v=30';
@@ -946,6 +946,15 @@ async function main() {
     actor.rotation.y = yaw + Math.PI;
     if(practice==='jack')yaw+=.82;
     setMode('walk');
+    // Optional close views use the same stock and release actions as normal play.
+    if(practice==='carrybox'||practice==='carrybasket'){
+      if(practice==='carrybox')freight.moveBox('board',{x:1.42,y:-2.74,a:-1.2},boxStance);
+      else freight.ice.moveBasket({x:4.24,y:.97,a:Math.PI});
+      actor.position.copy(pos(4.5,3.5,0));
+      actor.rotation.y=Math.PI;
+      yaw=Math.PI-.61;pitch=-.16;boom=1.8;
+      updatePrompt();
+    }
   }
 
   function selectFish(index,corner=false) {
@@ -1626,17 +1635,14 @@ async function main() {
       }
     }
     // Blend the last stride back to a balanced stance instead of resetting the pose.
-    const blending = !phone.open && lift===0 && mode === 'walk' && (busy()||animating||jump.land>0||stepped||stride>0||pushBlend!==(pushing?1:0));
+    const blending = !phone.open && lift===0 && mode === 'walk' && (busy()||carrying()||animating||jump.land>0||stepped||stride>0||pushBlend!==(pushing?1:0));
     if (blending) {
       const goal=stepped?(ice.drag?.94:pushing?gripStride:1):0;
       stride+=T.MathUtils.clamp(goal-stride,-6*dt,7*dt);
       gait(stride);motion(...jump.pose());
       pushBlend=T.MathUtils.clamp(pushBlend+(pushing ? 9 : -9)*dt,0,1);
-      if(freight.squat||carrying()){
-        posePush(0);posePush.carton(freight.liftPose());
-      }else if(ice.basket){
-        posePush(0);posePush.tray(ice.basket.width);
-      }else if(ice.tool==='mop'){
+      if(freight.squat||carrying()||ice.basket)posePush(0);
+      else if(ice.tool==='mop'){
         posePush(0);posePush.mop(ice.stroke(player()));
       }else if(ice.tool==='tow'){
         posePush(0);posePush.tow(.28,Math.cos(walk.time*2*Math.PI/clip.duration)*stride);
@@ -1667,7 +1673,14 @@ async function main() {
         parcel.translateZ(.06);
         parcel.position.y -= .025;
       }
-      drawBaskets(ice,player());freight.draw(parts,player());drawTasks(ice,player(),hand.localToWorld(new T.Vector3(0,.075/worker.scale.x,0)));
+      const pack=freight.squat?.box||freight.handBox;
+      const height=pack||ice.basket?posePush.carryHeight():undefined;
+      drawBaskets(ice,player(),height);freight.draw(parts,player(),height);
+      if(blending&&(pack||ice.basket)){
+        const load=ice.basket?.g||parts.boxes[freight.boxes.indexOf(pack)];
+        posePush.carry(load,ice.basket,freight.squat?freight.liftPose():undefined);
+      }
+      drawTasks(ice,player(),hand.localToWorld(new T.Vector3(0,.075/worker.scale.x,0)));
       renderer.render(scene,camera);
       glow(camera,focusTargets());
     }

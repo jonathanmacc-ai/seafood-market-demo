@@ -1,5 +1,5 @@
 import {buildIce} from './ice-models.mjs?v=33g';
-import {localPoint,overlaps} from './trolley.mjs?v=33k';
+import {localPoint,overlaps} from './trolley.mjs?v=33p';
 
 // Leave the corner clear to swing the hand truck out past the tank.
 export function parkMop(shop,mobile=false){
@@ -383,7 +383,7 @@ export class Freight {
     const close=Math.min(1,Math.max(0,(s.t-.42)/.17));
     const grip=s.pickup?close:1-close;
     const distance=Math.hypot(s.end.x-s.spot.x,s.end.y-s.spot.y);
-    // When approached from the side, follow the actual strap axes until the lift.
+    // The carton is symmetric under a half turn.
     const angle=s.spot.a-s.end.a;
     const roll=Math.atan2(Math.sin(2*angle),Math.cos(2*angle))*.5;
     return {bend,grip,z:.377+(distance-.377)*bend,atBox,angle:roll*bend};
@@ -467,7 +467,7 @@ export class Freight {
       if(green)this.roll+=ds/.13;else this.steer=wheel;
     }
   }
-  draw(parts,player){
+  draw(parts,player,carryHeight=1.085){
     function place(m,q,h=0,p=0){
       m.position.set(q.x,h,-q.y);m.rotation.set(p,-q.a,0,'YXZ');
     }
@@ -480,14 +480,14 @@ export class Freight {
     for(const [i,b] of this.boxes.entries()){
       const box=parts.boxes[i],s=this.squat;
       if(s&&s.box===b){
-        const {bend,z,atBox}=this.liftPose();
+        const {bend,z,atBox,angle}=this.liftPose();
         if(atBox)place(box,s.spot);
         else{
-          const q=offset(player,z),delta=s.spot.a-s.end.a;
-          q.a+=bend*.5*Math.atan2(Math.sin(2*delta),Math.cos(2*delta));
-          place(box,q,(.722+player.height)*(1-bend));
+          const q=offset(player,z);
+          q.a+=angle;
+          place(box,q,(carryHeight-.095+player.height)*(1-bend),.095*(1-bend));
         }
-      }else if(b.site==='hands')place(box,offset(player,.377),.722+player.height);
+      }else if(b.site==='hands')place(box,offset(player,.377),carryHeight-.095+player.height,.095);
       else if(b.spot)place(box,b.spot);
       else{
         const height=.227*b.level;
@@ -499,7 +499,7 @@ export class Freight {
       }
       // Fold down the top loops when another carton sits on this one.
       const top=!this.boxes.some(other=>other.site===b.site&&other.slot===b.slot&&other.level>b.level);
-      box.children.forEach(m=>{if(m.userData.loops)m.visible=top;});
+      box.children.forEach(m=>{if(m.userData.loops)m.visible=top&&b.site!=='hands'&&s?.box!==b;});
       const tr=this.transfer;
       if(tr&&tr.box===b){
         const t=tr.t,u=t*t*(3-2*t),da=tr.angle-box.rotation.y;

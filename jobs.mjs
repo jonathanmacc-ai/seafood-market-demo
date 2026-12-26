@@ -1,4 +1,4 @@
-import {taps,bucketHomes} from './pallet.mjs?v=33o';
+import {taps,bucketHomes} from './pallet.mjs?v=33p';
 export function taskProps(T,scene,parts){
   const drawMop=mopProps(T,scene,parts);
   const sets=bucketHomes.map((_,i)=>Object.fromEntries(['CatchPail','Bail','Level','Warning','Drip'].map(k=>{
@@ -227,6 +227,18 @@ export function portableBaskets(T,shop,scene,freight){
     const content=n>=12&&n<=20?'Shellfish.'+String(n-11).padStart(3,'0'):
       ob.name==='Packing basket'?'Basket sides':ob.name==='Under bench crate'?'Crate interior':'';
     const bounds=new T.Box3().setFromObject(ob,true),size=bounds.getSize(new T.Vector3());
+    // Shorten only the middle uprights on the two end panels to leave
+    // a hand slot between the lower reinforcement and the double rim.
+    if(ob.name.startsWith('Slotted basket')){
+      for(const mesh of ob.children){
+        const v=mesh.geometry.attributes.position;
+        for(let i=0;i<v.count;i++){
+          const end=Math.abs(v.getX(i)*ob.scale.x)>size.x/2-.018;
+          if(end&&Math.abs(v.getZ(i)*ob.scale.z)<.077&&Math.abs(v.getY(i)-.15)<.001)v.setY(i,.107);
+        }
+        v.needsUpdate=true;
+      }
+    }
     const center=bounds.getCenter(new T.Vector3()),g=new T.Group();
     g.position.copy(center);scene.add(g);
     if(size.z>size.x)g.rotation.y=Math.PI/2;
@@ -237,10 +249,10 @@ export function portableBaskets(T,shop,scene,freight){
     freight.baskets.push({g,home,center,index,angle:g.rotation.y,h:size.y/2,
       width:Math.max(size.x,size.z),radius:Math.hypot(size.x,size.z)/2+.01,reach:ob.name==='Packing basket'||center.x>7?1.18:1});
   }
-  return (s,p)=>{
+  return (s,p,carryHeight=1.085)=>{
     for(const b of freight.baskets){
       if(b===s.basket){
-        b.g.position.set(p.x+.43*Math.sin(p.a),p.height+1.01,-p.y-.43*Math.cos(p.a));
+        b.g.position.set(p.x+.392*Math.sin(p.a),p.height+carryHeight-b.h-.018,-p.y-.392*Math.cos(p.a));
         b.g.rotation.y=-p.a;
       }else if(b.ground){
         b.g.position.set(b.ground.x,b.h+.004,-b.ground.y);b.g.rotation.y=-b.ground.a;

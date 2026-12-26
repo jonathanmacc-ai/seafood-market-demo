@@ -1,4 +1,4 @@
-import {pushPose} from './trolley.mjs?v=33k';
+import {pushPose} from './trolley.mjs?v=33p';
 export function rig(T,worker,metres) {
   const clip=worker.animations.find(c=>c.name==='Walking')??worker.animations[0];
   const mixer=new T.AnimationMixer(worker);
