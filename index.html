@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
+<html lang="en" data-localizing>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>魚部開檔｜試玩版</title>
+<title>Fish Market | Playtest</title>
 <style>
+html[data-localizing] header{visibility:hidden}
 :root{color-scheme:dark;font-family:"PingFang HK","Noto Sans HK",system-ui,sans-serif;background:#0b2022;color:#f9f7ea;--ink:#102d2e;--cream:#fff6da;--orange:#ffb744}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -256,7 +257,7 @@ html:lang(en) #controls button{white-space:normal;max-width:100%;min-width:0}
 </dialog>
 <main>
   <button id="stop" hidden></button>
-  <div id="status" role="status">準備開檔…</div>
+  <div id="status" role="status">Opening the market…</div>
   <section id="ticket">
     <small><span id="customer"></span><span id="number"></span></small>
     <strong id="item"></strong>
@@ -295,6 +296,6 @@ html:lang(en) #controls button{white-space:normal;max-width:100%;min-width:0}
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=33t"></script>
+<script type="module" src="./viewer.mjs?v=33u"></script>
 </body>
 </html>

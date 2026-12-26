@@ -75,9 +75,9 @@ const english={
   '握住四轆車':'Grab trolley','握住直立車':'Grab hand truck','握住唧車':'Grab pallet jack','攞綠色冰鏟':'Take green scoop','去攞鐵鈎':'Go to hook'
 };
 
-let locale='zh-HK';
+let locale='en';
 const storageKey='seafood-language';
-try{if(localStorage.getItem(storageKey)==='en')locale='en';}catch{}
+try{if(localStorage.getItem(storageKey)==='zh-HK')locale='zh-HK';}catch{}
 export function t(key){
   if(locale!=='en'||typeof key!=='string')return key;
   return english[key]??key.split(' · ').map(part=>english[part]??part).join(' · ');
@@ -131,7 +131,9 @@ export function setupLanguage(){
     }
     for(const option of choices)option.setAttribute('aria-pressed',String(option.dataset.language===locale));
   }
+  ui(document.getElementById('status'),'準備開檔…');
   apply();
+  document.documentElement.removeAttribute('data-localizing');
   document.getElementById('settingsButton').onclick=()=>panel.showModal();
   for(const choice of choices)choice.onclick=()=>{
     locale=choice.dataset.language;

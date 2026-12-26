@@ -1,16 +1,16 @@
-import {ui,t,attribute as uiAttribute,localize,setupLanguage} from './language.mjs?v=33t';
+import {ui,t,attribute as uiAttribute,localize,setupLanguage} from './language.mjs?v=33u';
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
 import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33t';
 import {jackLimit,palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33t';
 import {rig} from './rig.mjs?v=33r';
-import {setupPhone} from './phone.mjs?v=33t';
+import {setupPhone} from './phone.mjs?v=33u';
 import {cutaway} from './walls.mjs?v=33g';
 import {Follow} from './follow.mjs?v=30';
 import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33r';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
-import { ambience } from './ambience.mjs?v=33t';
+import { ambience } from './ambience.mjs?v=33u';
 
 const settings=setupLanguage();
 const host = document.querySelector('main');
