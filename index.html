@@ -225,6 +225,10 @@ html:lang(en) #controls button{white-space:normal;max-width:100%;min-width:0}
  html.touch.driving #hint{flex-basis:100%;max-width:fit-content}
  html:lang(en) #scaleKeys button{font-size:10px}
 }
+#studioButton{display:flex;align-items:center;gap:6px;color:#ffda85;padding:7px 9px}
+#studioButton:disabled{opacity:.35}
+@media(max-width:1280px){#studioButton span{display:none}#studioButton{padding:4px 7px;min-height:30px}}
+@media(max-width:365px){header{gap:4px}#studioButton{padding:3px 5px}}
 </style>
 </head>
 <body>
@@ -232,6 +236,7 @@ html:lang(en) #controls button{white-space:normal;max-width:100%;min-width:0}
   <h1>魚部<span>開檔</span></h1>
   <div id="progress"><span id="count">0 / 3 單</span><span id="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   <div id="sales">營業額<b>$0.00</b></div>
+  <button id="studioButton" title="PostOfficeCam (⌘⌥C)" aria-label="PostOfficeCam" disabled><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 2v11q0 1-2 1H4q-2 0-2-1V8q0-2 1-2Z"/><circle cx="12" cy="13" r="4"/></svg><span>PostOfficeCam</span></button>
   <nav><button id="phone" title="手機 (P)" hidden>手機</button><button id="sound" aria-pressed="true" aria-label="環境聲">聲音開</button><button id="explore">入工作區</button><button id="face">睇角色</button><button id="fullscreen">全螢幕</button><button id="settingsButton" aria-haspopup="dialog" aria-label="遊戲設定" title="遊戲設定"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/></svg><span>設定</span></button></nav>
 </header>
 <dialog id="settings" aria-labelledby="settingsTitle">
@@ -296,6 +301,6 @@ html:lang(en) #controls button{white-space:normal;max-width:100%;min-width:0}
     <article><h2>收檔喇！</h2><p id="result"></p><ul id="receipt"></ul><button id="restart" class="primary">再開一檔</button></article>
   </section>
 </main>
-<script type="module" src="./viewer.mjs?v=33w"></script>
+<script type="module" src="./viewer.mjs?v=33x"></script>
 </body>
 </html>

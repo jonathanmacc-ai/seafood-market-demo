@@ -26,7 +26,7 @@ function levels({x,z}) {
 
 export function ambience(position,button) {
   const Audio = window.AudioContext || window.webkitAudioContext;
-  const tracks = new Map();
+  const tracks = new Map(),sounds=new Map();
   let context, master;
   let enabled = true;
   try { enabled = localStorage.getItem('seafood-muted') !== '1'; } catch {}
@@ -60,7 +60,7 @@ export function ambience(position,button) {
     const volume = context.createGain();
     volume.gain.value = 0;
     source.connect(volume).connect(master);
-    tracks.set(name,volume);
+    tracks.set(name,volume);sounds.set(name,buffer);
     source.start();
     update();
   }
@@ -104,6 +104,18 @@ export function ambience(position,button) {
     if(!enabled||!context?.createMediaStreamDestination)return;
     if(!tap){tap=context.createMediaStreamDestination();master.connect(tap);}
     return tap.stream.getAudioTracks()[0]?.clone();
+  };
+  // Mix only existing shop ambience for an offline render. No microphone.
+  update.mix=async (seconds,at)=>{
+    if(!tracks.size)throw Error('環境聲未準備好，請開聲或取消環境聲');
+    const frames=Math.round(seconds*48000);
+    const offline=new OfflineAudioContext(1,frames,48000),amounts=levels(at);
+    for(const [name,buffer] of sounds){
+      const source=offline.createBufferSource(),gain=offline.createGain();
+      source.buffer=buffer;source.loop=true;gain.gain.value=amounts[name];
+      source.connect(gain).connect(offline.destination);source.start();
+    }
+    return (await offline.startRendering()).getChannelData(0);
   };
   return update;
 }

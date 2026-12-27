@@ -1,3 +1,4 @@
+import {installStudio} from './studio.mjs?v=33x';
 import {fitCounter} from './fixtures.mjs?v=33w';
 import {handling} from './handling.mjs?v=33v';
 import {closingShift} from './closing.mjs?v=33v';
@@ -13,7 +14,7 @@ import {Follow} from './follow.mjs?v=30';
 import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33v';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
-import { ambience } from './ambience.mjs?v=33v';
+import { ambience } from './ambience.mjs?v=33x';
 
 const settings=setupLanguage();
 const host = document.querySelector('main');
@@ -943,6 +944,7 @@ async function main() {
     route = [];
     stand();
     const walking = mode === 'walk';
+    byId('studioButton').disabled=!walking;
     const atStation = mode === 'station';
     for(const ob of overhead)ob.visible=!(atStation&&stage==='pick');
     station.hidden = !atStation;
@@ -1802,8 +1804,14 @@ async function main() {
   }
 
   function tick(now) {
-    const dt = Math.min((now-previous)*.001,.06);
+    const elapsed=(now-previous)*.001;
+    const dt = Math.min(elapsed,.06);
     previous = now;
+    if(studio.active){
+      try{studio.tick(Math.min(.25,Math.max(0,elapsed)))}
+      catch(error){console.error(error);studio.recover()}
+      requestAnimationFrame(tick);return;
+    }
     if(settings.open){
       if(dirty){placeCamera();renderer.render(scene,camera);dirty=false;}
       requestAnimationFrame(tick);return;
@@ -1907,7 +1915,22 @@ async function main() {
     }
     requestAnimationFrame(tick);
   }
+  const studio=installStudio({
+    T,scene,camera,renderer,actor,target,outfits,updateWalls,swim,closing,canWalk,
+    floor:(x,z)=>freight.floor(x,-z),audio:updateSound,
+    get worker(){return worker},
+    ready:()=>mode==='walk'&&!settings.open&&!phone.open&&!phone.recording&&!phone.reading&&!flying()&&!busy()&&!lift,
+    fixed:()=>driving()||carrying()||bagInHand()||freight.ice.basket||freight.ice.tool||freight.ice.drag||freight.ice.bucket>=0,
+    pause(){stopInput();route=[];lastMouse=null;fingers.clear();camera.aspect=host.clientWidth/host.clientHeight;placeCamera()},
+    resume(){
+      stopInput();lastMouse=null;previous=performance.now();
+      camera.aspect=host.clientWidth/host.clientHeight;
+      renderer.setSize(host.clientWidth,host.clientHeight);
+      placeCamera();updatePrompt();dirty=true;
+    }
+  });
   new ResizeObserver(() => {
+    if(studio.active)return;
     camera.aspect = host.clientWidth/host.clientHeight;
     renderer.setSize(host.clientWidth,host.clientHeight);
     dirty = true;
