@@ -1,3 +1,4 @@
+import {fitCounter} from './fixtures.mjs?v=33w';
 import {handling} from './handling.mjs?v=33v';
 import {closingShift} from './closing.mjs?v=33v';
 import {ui,t,attribute as uiAttribute,localize,setupLanguage} from './language.mjs?v=33v';
@@ -387,6 +388,7 @@ async function main() {
   }
   ui(status,'載入魚檔場景…');
   const [geometry,scan] = await Promise.all([model('./Seafood.glb?v=30'),model('./Trolley.glb?v=25')]);
+  const customerDisplay=fitCounter(T,geometry);
   const live=tankFish(T,geometry),swim=swimSchool(T,live);
   let lastSwim=-100;
   const tankBounds=new T.Sphere(new T.Vector3(4.19,.51,-6.835),2.1);
@@ -495,7 +497,7 @@ async function main() {
   });
   for(const ob of geometry.children)if(ob.name.startsWith('Hanging bags'))ob.visible=false;
   const racks=bagHooks(T,scene);
-  const overhead=['Scale.002','Scale.003','Scale arm.001','Weighing pan.001'].map(n=>geometry.getObjectByName(n));
+  const overhead=['Scale.002','Operator side','Top.001','Hanger.001','Scale arm.001','Weighing pan.001'].map(n=>geometry.getObjectByName(n));
   let productKey=-1;
   function pressScale(index){
     if(index<0)return;
@@ -954,6 +956,7 @@ async function main() {
     ui(byId('face'),mode === 'face' ? '返去行路' : '睇角色');
     byId('summary').hidden = mode !== 'done';
     byId('ticket').hidden = mode === 'done' || mode === 'face' || (atStation&&stage!=='deliver');
+    customerDisplay();
     panBag.visible=atStation&&stage==='weigh';
     scalePad.hidden=byId('takeBag').hidden=!panBag.visible;
     actor.visible = !atStation || stage==='deliver';
@@ -1002,6 +1005,7 @@ async function main() {
     savedView = null;
     pitch = -.43;
     yaw = 0;
+    if(practice==='scale'){actor.position.copy(pos(3.73,8.06,0));yaw=-.065;pitch=-.55;}
     if(practice==='fish'){actor.position.copy(pos(3.20,8.05,0));pitch=-.62;yaw=Math.PI;}
     if(practice==='pail'){actor.position.copy(pos(7.57,9.05,0));yaw=-.83;pitch=-.64;}
     if(practice==='closing'){orders=[];actor.position.copy(pos(7.37,6.91,0));actor.rotation.y=Math.PI/2;yaw=-1.01;pitch=-.50;}
@@ -1085,6 +1089,7 @@ async function main() {
     ui(byId('quantity'),'{0} 件',quantity);
     ui(byId('weight'),weight(grams()) + ' · ' + money(bill()));
     const keyed=products[productKey];
+    if(stations.weigh===scales[1])customerDisplay(grams()/1000,keyed?.price);
     const difference=grams()-current().target;
     if(!keyed)ui(notice,'撳貨品掣或數字鍵 1–9、0');
     else if(keyed!==selected)ui(notice,'撳咗{0}，請改揀{1}',keyed.name,selected.name);
