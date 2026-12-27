@@ -1,6 +1,15 @@
 // The game keeps its original Hong Kong labels as message keys. Localize
 // only the view, never product IDs, quantities, character codes or actions.
 const english={
+  '放上枱面':'Set on counter','放上四轆車':'Load trolley','放上直立車':'Load hand truck','放上木卡板':'Load pallet',
+  '拿起貨物…':'Lifting…','慢慢放低…':'Setting down…','蹲低放低…':'Lowering to floor…','放低':'Set down',
+  '拎白膠板':'Take cover','蓋上白膠板':'Fit cover','揭起白膠板':'Lift cover','放返板架':'Return cover',
+  '行近未封嘅冰檯':'Walk to an uncovered section','先搬開枱面嘅貨':'Clear this section first',
+  '開燈':'Lights on','熄燈':'Lights off','封檯 {0} / {1} · {2}':'Covers {0} / {1} · {2}',
+  '去右邊板架':'Rack on the right','去冰檯':'Go to the ice counter','去板架旁邊熄燈':'Switch off at the rack',
+  '先揭板再賣魚':'Uncover the display to serve','開關燈':'Light switch','撳開關…':'Switching…',
+  '收檔':'Close up','去板架':'Go to rack','去封檯':'Go to counter','去熄燈':'Go to switch','搬貨':'Move stock',
+  '封好冰檯':'Counter covered','封檯中…':'Fitting cover…','搬膠板…':'Moving cover…',
   '魚部開檔｜試玩版':'Fish Market | Playtest','魚部':'Fish ','開檔':'Market','0 / 3 單':'0 / 3 orders','營業額':'Sales',
   '設定':'Settings','遊戲設定':'Game settings','語言':'Language','關閉設定':'Close settings',
   '手機':'Phone','手機 (P)':'Phone (P)','環境聲':'Ambient sound','聲音開':'Sound on','靜音':'Muted','無聲音':'No audio',

@@ -1,5 +1,5 @@
 import {buildIce} from './ice-models.mjs?v=33g';
-import {localPoint,overlaps} from './trolley.mjs?v=33r';
+import {localPoint,overlaps} from './trolley.mjs?v=33v';
 
 // Leave the corner clear to swing the hand truck out past the tank.
 export function parkMop(shop,mobile=false){
@@ -239,11 +239,11 @@ function rect(q,w,h,d=0){return {...offset(q,d),w,h};}
 const deck=q=>rect(q,.395,.60), flat=q=>rect(q,.26,.56);
 // Use the actual 530 mm outer tyre span in the narrow storage turn.
 const truck=q=>rect(q,.265,.283,.152), pump=q=>rect(q,.246,.82,.57);
-function circle(q,x,y,r=.21){
+export function circle(q,x,y,r=.21){
   const c=Math.cos(q.a),s=Math.sin(q.a),dx=x-q.x,dy=y-q.y;
   return Math.max(0,Math.abs(c*dx-s*dy)-q.w)**2+Math.max(0,Math.abs(s*dx+c*dy)-q.h)**2<r*r;
 }
-function hits(q,b){
+export function hits(q,b){
   const c=Math.abs(Math.cos(q.a-b.a)),s=Math.abs(Math.sin(q.a-b.a));
   const apart=(u,v)=>{
     const dx=u.x-v.x,dy=u.y-v.y,C=Math.cos(u.a),S=Math.sin(u.a);
@@ -295,7 +295,7 @@ export class Freight {
     if(on(truck(this.green)))h=Math.max(h,.022);
     for(const b of this.boxes){
       const stack=.227*b.level;
-      if(b.spot&&on(b.spot))h=Math.max(h,.226);
+      if(b.site==='floor'&&b.spot&&on(b.spot))h=Math.max(h,.226);
       if(b.site==='board'&&on(rect(this.board,.18,.14,b.slot*.18)))h=Math.max(h,.362+this.lift+stack);
       if(b.site==='green'&&on(rect(this.green,.18,.14,.224)))h=Math.max(h,.246+stack);
     }
@@ -337,9 +337,9 @@ export class Freight {
     for(const b of this.boxes){
       if(!b.spot)continue;
       const q=b.spot,d=Math.hypot(p.x-q.x,p.y-q.y);
-      if(d>.9||!this.reach(p,q))continue;
+      if(b.site==='table'?d>1.01:(d>.9||!this.reach(p,q)))continue;
       const score=d-.32*((q.x-p.x)*Math.sin(p.a)+(q.y-p.y)*Math.cos(p.a));
-      if(score<best){found=b;best=score;}
+      if(score<best||!found){found=b;best=score;}
     }
     return found;
   }
@@ -521,7 +521,7 @@ export class Freight {
           place(box,q,(carryHeight-.095+player.height)*(1-bend),.095*(1-bend));
         }
       }else if(b.site==='hands')place(box,offset(player,.377),carryHeight-.095+player.height,.095);
-      else if(b.spot)place(box,b.spot);
+      else if(b.spot)place(box,b.spot,b.spot.z||0);
       else{
         const height=.227*b.level;
         if(b.site==='board')place(box,offset(this.board,b.slot*.18),.136+this.lift+height);
@@ -531,7 +531,7 @@ export class Freight {
         }
       }
       // Fold down the top loops when another carton sits on this one.
-      const top=!this.boxes.some(other=>other.site===b.site&&other.slot===b.slot&&other.level>b.level);
+      const top=!this.baskets?.some(v=>v.ground?.site===b.site&&v.ground.slot===b.slot&&['cart','green','board'].includes(b.site))&&!this.boxes.some(other=>other.site===b.site&&other.slot===b.slot&&other.level>b.level);
       box.children.forEach(m=>{if(m.userData.loops)m.visible=top&&b.site!=='hands'&&s?.box!==b;});
       const tr=this.transfer;
       if(tr&&tr.box===b){
@@ -579,7 +579,7 @@ export class Ice {
       [order[n],order[j]]=[order[j],order[n]];
     }
     this.starts=order.map(slot=>first+1200*slot);
-    this.bucket=-1;this.drain=null;
+    this.pailTops=Array(bucketHomes.length).fill(null);this.bucket=-1;this.drain=null;
     this.sites=[0,1,2];this.leak=[0,0,0];this.spill=[0,0,0,0];
     this.due=[false,false,false];this.missed=0;
     f.pails.splice(0,bucketHomes.length,...bucketHomes.map(([x,y])=>[x,y]));
@@ -744,7 +744,7 @@ export class Ice {
     if(f.squat)return ['',f.squat.pickup?'蹲低拎箱…':'蹲低放箱…'];
     if(f.handBox)return support?['b','放上'+({cart:'四轆車',green:'直立車',board:'木卡板'})[support]]:['b','放喺地下'];
     const id=this.nearBucket(p),basket=this.nearBasket(p);
-    const dist=id<0?Infinity:Math.hypot(p.x-f.pails[id][0],p.y-f.pails[id][1]);
+    const dist=id<0?Infinity:this.pailTops[id]?range(p,this.pailTops[id]):Math.hypot(p.x-f.pails[id][0],p.y-f.pails[id][1]);
     if(basket){
       // A bucket may sit next to the tray. Prefer the one directly ahead.
       const score=({x,y})=>{
@@ -752,10 +752,10 @@ export class Ice {
         const facing=(dx*Math.sin(p.a)+dy*Math.cos(p.a))/Math.max(.01,d);
         return d-(facing>.975?.54:0);
       };
-      if(id<0||score(basket.ground||basket.home)<score({x:f.pails[id][0],y:f.pails[id][1]}))return ['basket','拎紅籃'];
+      if(id<0||score(basket.ground||basket.home)<score(this.pailTops[id]||{x:f.pails[id][0],y:f.pails[id][1]}))return ['basket','拎紅籃'];
     }
     if(id>=0&&dist<.69)return ['v',this.water[id]?'拎水桶':'拎空桶'];
-    if(support==='floor')return ['b','蹲低拎箱'];
+    if(support==='floor')return ['b',f.groundBox(p)?.site==='table'?'搬起紙箱':'蹲低拎箱'];
     // At a trolley handle take the grip. Approach its side to reach the load.
     if(handle)return ['grip','握住'+({cart:'四轆車',green:'直立車',jack:'唧車'})[handle]];
     if(support)return ['b','搬起紙箱'];
@@ -777,7 +777,7 @@ export class Ice {
     let best,score=Infinity;
     for(const b of this.f.baskets||[]){
       const at=b.ground||b.home,d=range(p,at);
-      if(d>(b.ground?.73:b.reach))continue;
+      if(d>(b.ground?.site&&b.ground.site!=='floor'?1.1:b.ground?.81:b.reach))continue;
       const cost=d-.24*((at.x-p.x)*Math.sin(p.a)+(at.y-p.y)*Math.cos(p.a));
       if(cost<score){best=b;score=cost;}
     }
@@ -803,7 +803,7 @@ export class Ice {
   nearBucket(p){
     let id=-1,best=.77;
     for(let i=0;i<this.water.length;i++){
-      const [x,y]=this.f.pails[i],d=Math.hypot(p.x-x,p.y-y);
+      const [x,y]=this.f.pails[i],q=this.pailTops[i],d=q?range(p,q)*.76:Math.hypot(p.x-x,p.y-y);
       if(d<best){best=d;id=i;}
     }
     return id;

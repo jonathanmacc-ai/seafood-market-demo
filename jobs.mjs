@@ -1,4 +1,4 @@
-import {taps,bucketHomes} from './pallet.mjs?v=33t';
+import {taps,bucketHomes} from './pallet.mjs?v=33v';
 export function taskProps(T,scene,parts){
   const drawMop=mopProps(T,scene,parts);
   const sets=bucketHomes.map((_,i)=>Object.fromEntries(['CatchPail','Bail','Level','Warning','Drip'].map(k=>{
@@ -106,9 +106,11 @@ export function taskProps(T,scene,parts){
       const [x,y]=s.f.pails[i],held=s.bucket===i,t=1-Math.min(1,pour);
       const frac=water[i]*(held&&pour?Math.max(0,1-t*1.33):1);
       const lean=held&&pour?Math.sin(Math.PI*t):0,forward=.429+.147*lean;
-      const pivot=held?vec(p.x+forward*Math.sin(p.a),p.y+forward*Math.cos(p.a),p.height+.818):vec(x,y,.295);
+      const moving=s.movingPail?.id===i?s.movingPail:null,top=moving||s.pailTops[i];
+      const pivot=top?vec(top.x,top.y,top.z+.295):held?vec(p.x+forward*Math.sin(p.a),p.y+forward*Math.cos(p.a),p.height+.818):vec(x,y,.295);
       handle.position.copy(pivot);handle.rotation.set(held?0:1.83,-p.a,0,'YXZ');
       if(!held)handle.rotation.y=0;
+      if(moving)handle.rotation.set(1.83*(1-moving.grip),-p.a,0,'YXZ');
       b.rotation.set(-lean*1.85,held?-p.a:0,0,'YXZ');
       b.position.copy(pivot);b.translateY(-.295);
       if(held&&pour){
@@ -257,11 +259,22 @@ export function portableBaskets(T,shop,scene,freight){
         const reach=Math.max(.378,apronFront+.038+b.depth/2);
         const rim=carryHeight+.038-.018;
         b.g.position.set(p.x+reach*Math.sin(p.a),p.height+rim-b.h,-p.y-reach*Math.cos(p.a));
-        b.g.rotation.y=-p.a;
+        b.g.rotation.set(0,-p.a,0);
       }else if(b.ground){
-        b.g.position.set(b.ground.x,b.h+.004,-b.ground.y);b.g.rotation.y=-b.ground.a;
+        const q=b.ground;
+        if(['board','green','cart'].includes(q.site)){
+          const vehicle=q.site==='cart'?freight.cart:freight[q.site];
+          const green=q.site==='green',pitch=green?freight.tilt:0;
+          b.g.position.set(vehicle.x,green?.13:q.site==='cart'?.73:.136+freight.lift,-vehicle.y);
+          b.g.rotation.set(pitch,-vehicle.a,0,'YXZ');
+          b.g.translateZ(green?-.224:-q.slot*.18);
+          b.g.translateY((green?-.11:0)+.227*q.level+b.h);
+          Object.assign(q,{x:b.g.position.x,y:-b.g.position.z,z:b.g.position.y-b.h,a:vehicle.a});
+        }else{
+          b.g.position.set(q.x,b.h+(q.z??.004),-q.y);b.g.rotation.set(0,-q.a,0);
+        }
       }else{
-        b.g.position.copy(b.center);b.g.rotation.y=b.angle;
+        b.g.position.copy(b.center);b.g.rotation.set(0,b.angle,0);
       }
     }
   };

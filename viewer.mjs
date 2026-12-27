@@ -1,16 +1,18 @@
-import {ui,t,attribute as uiAttribute,localize,setupLanguage} from './language.mjs?v=33u';
+import {handling} from './handling.mjs?v=33v';
+import {closingShift} from './closing.mjs?v=33v';
+import {ui,t,attribute as uiAttribute,localize,setupLanguage} from './language.mjs?v=33v';
 import {focusLight} from './focus.mjs?v=33o';
 import {Motion} from './motion.mjs';
-import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33t';
-import {jackLimit,palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33t';
-import {rig} from './rig.mjs?v=33r';
-import {setupPhone} from './phone.mjs?v=33u';
+import {taskProps,portableBaskets,bagHooks} from './jobs.mjs?v=33v';
+import {jackLimit,palletJack,Freight,parkMop,taps,drains,tapNames} from './pallet.mjs?v=33v';
+import {rig} from './rig.mjs?v=33v';
+import {setupPhone} from './phone.mjs?v=33v';
 import {cutaway} from './walls.mjs?v=33g';
 import {Follow} from './follow.mjs?v=30';
-import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33r';
+import {replaceCart, newCart, overlaps, localPoint, canGrip, drive, cartFits, cartRenderer} from './trolley.mjs?v=33v';
 import {tankFish,swimSchool} from './swim.mjs?v=33';
 import * as T from './three.module.min.js';
-import { ambience } from './ambience.mjs?v=33u';
+import { ambience } from './ambience.mjs?v=33v';
 
 const settings=setupLanguage();
 const host = document.querySelector('main');
@@ -258,6 +260,7 @@ async function model(path) {
 const pos = (x, y, z) => new T.Vector3(x, z, -y);
 // Shop metres. Keep both staff aisles continuous around the L-shaped ice bed.
 const obstacles = [
+  [7.91,8.4,6.55,7.51],
   [-1.22,.04,-3.97,.30],[.04,5.09,-.60,-.54],[2.17,3.95,-.50,.33],[3.95,5.03,-.39,.43],
   [-1.22,.83,.3,1.57],[-1.22,-.55,1.47,2.2],[-1.22,-.65,2.2,3.45],
   [-1.22,-.99,5.02,5.3],[-1.22,-.64,5.46,6.1],[-1.22,-.80,6.09,6.23],[-1.22,-.54,6.23,7.32],[-1.22,.08,7.36,9.6],
@@ -378,7 +381,7 @@ async function main() {
     [4,6.11,.63,'#aedcff',1.5],
   ];
   for (const [x,y,z,c,power] of points) {
-    const l = new T.PointLight(c,power*.62,7,2);
+    const l = new T.PointLight(c,power*(c.startsWith('#ff1')?.43:.55),7,2);
     l.position.copy(pos(x,y,z));
     scene.add(l);
   }
@@ -408,7 +411,10 @@ async function main() {
   actor.add(body);
   let run=false,lastTask='',lastDrops=0;
   const player=()=>({x:actor.position.x,y:-actor.position.z,a:Math.PI-actor.rotation.y,height:jump.feet});
-  const busy=()=>!!freight.ice.busy||!!freight.squat;
+  let handlingMove=null;
+  const closing=closingShift(T,scene,geometry,renderer,freight);
+  const loads=handling(T,freight,parts,geometry,boxStance,closing);
+  const busy=()=>!!freight.ice.busy||!!freight.squat||!!handlingMove||!!closing.hand;
   const running=()=>run||keys.has('shift');
   const flying=()=>jump.air||jump.queue;
   let pushing=false, gripping=false, pushBlend=0;
@@ -427,7 +433,17 @@ async function main() {
   shadow.rotation.x = -Math.PI/2;
   shadow.scale.y = .68;
   shadow.position.y = .012;
-  actor.add(shadow);
+  const soft=document.createElement('canvas');soft.width=soft.height=96;
+  const ctx=soft.getContext('2d'),grad=ctx.createRadialGradient(48,48,0,48,48,48);
+  grad.addColorStop(0,'#fff');grad.addColorStop(.45,'#ffffffba');grad.addColorStop(1,'#ffffff00');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,96,96);shadow.material.map=new T.CanvasTexture(soft);
+  shadow.scale.set(1.48,1,1);actor.add(shadow);
+  const cast=g=>g.traverse(m=>{if(m.isMesh)m.castShadow=true;});
+  for(const g of [worker,cart,...parts.boxes,...parts.pails.flat(),...freight.baskets.map(b=>b.g),...closing.boards.map(b=>b.g),parts.Green,parts.Board,parts.Jack,parts.Forks])cast(g);
+  for(const o of geometry.children)if(/^(Shop floor|Preparation floor|Chopping block|End grain|Prep sink|Ice surface|White work board)/.test(o.name))o.traverse(m=>{if(m.isMesh)m.receiveShadow=true;});
+  const contacts=[...parts.boxes,...freight.baskets.map(b=>b.g),...parts.pails.map(a=>a[0])].map(mesh=>{
+    const m=shadow.clone();m.material=shadow.material.clone();m.scale.set(1,.83,1);scene.add(m);return [mesh,m];
+  });
   const camera = new T.PerspectiveCamera(58, 1, .035, 38);
   camera.rotation.order = 'YXZ';
   const gl = renderer.domElement;
@@ -533,6 +549,7 @@ async function main() {
   const bagInHand=()=>stage==='weigh'||stage==='deliver';
   const destination = () => pos(...stations[stage].at, 0);
   function inStationRange(){
+    if(!current()||closing.engaged)return false;
     if(stage==='weigh')return actor.position.distanceTo(destination())<.64;
     if(stage!=='pick')return actor.position.distanceTo(destination())<.95;
     const x=actor.position.x,y=-actor.position.z;
@@ -542,7 +559,9 @@ async function main() {
   const inside = () => actor.position.z < -6.65 || actor.position.x < .94;
 
   function updateTicket() {
-    ui(byId('count'),'{0} / {1} 單',receipt.length,orders.length);
+    byId('dots').hidden=!orders.length;
+    if(orders.length)ui(byId('count'),'{0} / {1} 單',receipt.length,orders.length);
+    else ui(byId('count'),'收檔');
     byId('sales').querySelector('b').textContent = money(total());
     document.querySelectorAll('#dots i').forEach((dot,i) => dot.classList.toggle('done', i < receipt.length));
     if (!current()) return;
@@ -558,7 +577,27 @@ async function main() {
   const cargo=byId('cargo'),names={board:'木卡板',cart:'四轆車',green:'綠色直立車',jack:'唧車'};
   const driving=()=>cartBox.held||!!freight.held;
   const carrying=()=>!!freight.handBox;
-  const support=()=>freight.support(player());
+  function support(){
+    if(handlingMove||closing.hand)return '';
+    const site=freight.support(player());
+    if(!site||carrying()||site==='floor')return site;
+    const b=site==='board'?freight.boardStack(player(),false)?.boxes[0]:freight.stack(site)[0];
+    return b&&loads.covered(b)?'':site;
+  }
+  function startMove(m){
+    if(!m){ui(byId('hint'),'呢度唔夠位，行開少少再試');return;}
+    handlingMove=m;jump.dx=jump.dy=0;stopInput();route=[];dirty=true;updatePrompt();
+  }
+  function guideClosing(){
+    const p=player(),empty=closing.slots.filter(q=>!q.board);
+    let ends=closing.hand?empty.map(q=>q.index<8?[2.67,Math.min(6.01,q.y)]:[q.x,8.03]):[empty.length?[7.37,6.91]:[7.32,7.37]];
+    ends.sort(([x,y],[u,v])=>Math.hypot(x-p.x,y-p.y)-Math.hypot(u-p.x,v-p.y));
+    stopInput();
+    for(const [x,y] of ends){
+      route=walkRoute(actor.position,pos(x,y,0));if(route.length)return;
+    }
+    ui(byId('hint'),'前面有嘢擋住，行近少少再試');
+  }
   function inReach(){
     if(carrying()||busy()||bagInHand())return '';
     const clear=(x,y)=>canWalk(x,-y)&&clearPath(actor.position,pos(x,y,0));
@@ -566,13 +605,16 @@ async function main() {
     return canGrip(cartBox,x,y,clear)?'cart':freight.near(x,y,clear);
   }
   function jumpNow(){
-    if(mode!=='walk'||phone.open||phone.reading||lift||driving()||busy())return;
+    if(mode!=='walk'||phone.open||phone.reading||lift||driving()||busy()||carrying())return;
     if(!jump.air){route=[];jump.jump();}
   }
   function taskKey(k){
     const s=freight.ice,p=player();
     if(mode!=='walk'||phone.open||phone.reading||lift||flying()||s.working||freight.squat||carrying()||bagInHand()||driving())return;
     stopInput();route=[];
+    if(handlingMove)return;
+    if(k==='i'&&(closing.engaged||!current())&&!s.busy)return guideClosing();
+    if(closing.hand)return;
     if((s.basket&&!['basket','r'].includes(k))||(k==='c'&&s.busy))return;
     if(k==='m'&&(!s.tool&&!s.nearMop(p)||s.tool==='mop'&&(!s.nearMop(p)||s.soaked))){
       if(s.busy&&!s.mopping)return;
@@ -636,7 +678,10 @@ async function main() {
       if(!route.length)ui(byId('hint'),'前面有嘢擋住，行近少少再試');
       return;
     }
-    const ok=s.use(k==='c'?'basket':k,p);
+    if(k==='basket'||k==='c'||k==='r'&&s.basket)return startMove(loads.begin(p,'basket',null,k==='r'));
+    if((k==='v'&&!s.tool||k==='r'&&s.bucket>=0)&&!(k==='v'&&s.water[s.bucket]&&s.nearDrain(p)))
+      return startMove(loads.begin(p,'v',null,k==='r'));
+    const ok=s.use(k,p);
     if(s.clean){
       const c=s.clean;
       actor.rotation.y=Math.PI-Math.atan2(c.x-p.x,c.y-p.y);
@@ -660,13 +705,18 @@ async function main() {
   function taskOptions(){
     const s=freight.ice,p=player(),opts=[];
     const near=(q,d=.94)=>q&&Math.hypot(p.x-q.x,p.y-q.y)<=d;
-    if(bagInHand()||driving()||s.working||freight.squat)return opts;
-    if(s.basket)return s.atHome(p)?[['r','放地下']]:opts;
-    if(carrying())return support()?[['r','放地下']]:opts;
+    if(bagInHand()||driving()||s.working||freight.squat||handlingMove)return opts;
+    if((closing.engaged||!current())&&!s.busy&&!carrying()){
+      const a=closing.action(p)?.[0];
+      if(!['fit','panel','lights'].includes(a))opts.push(['i',closing.hand?'去封檯':closing.count===16?'去熄燈':'去板架']);
+      if(closing.hand)return opts;
+    }
+    if(s.basket)return primaryLabel!=='放地下'?[['r','放地下']]:opts;
+    if(carrying())return primaryLabel!=='放地下'?[['r','放地下']]:opts;
     if(s.tool==='tow')return [['m','攞地拖']];
     if(s.tool==='mop')return !s.soaked&&s.nearMop(p)?[['m','拖黃車']]:[];
     if(s.bucket>=0){
-      if(s.nearDrain(p)||s.nearTap(p)>=0)opts.push(['r','放地下']);
+      if(primaryLabel!=='放地下')opts.push(['r','放地下']);
     }else if(!s.tool){
       if(s.nearBasket(p))opts.push(['c','拎紅籃']);
       if(s.nearBucket(p)>=0)opts.push(['v','拎水桶']);
@@ -682,7 +732,19 @@ async function main() {
   }
   // The HUD, touch action, keyboard and glow must agree about reach.
   function primary(handle=inReach(),site=bagInHand()?'':support()){
-    const result=freight.ice.interaction(player(),handle,site,bagInHand());
+    const p=player(),s=freight.ice;
+    if(handlingMove){
+      const m=handlingMove;
+      return ['',m.kind==='lights'?'撳開關…':m.kind==='panel'?'搬膠板…':m.taking?'拿起貨物…':m.q.z<.1?'蹲低放低…':'慢慢放低…'];
+    }
+    if(!s.working&&(s.basket||carrying()||s.bucket>=0&&!(s.water[s.bucket]&&s.nearDrain(p))&&s.nearTap(p)<0)){
+      const kind=s.basket?'basket':carrying()?'b':'v',q=loads.target(p,kind);
+      return [kind,({table:'放上枱面',home:'放返紅籃原位',cart:'放上四轆車',board:'放上木卡板',green:'放上直立車',floor:'放地下'})[q?.site]||'放低'];
+    }
+    const close=closing.action(p);
+    if(closing.hand||close&&!s.busy&&!bagInHand()&&!driving()&&!handle&&(!site||close[0]==='lights'||close[0]==='panel')&&
+      (close[0]!=='uncover'||!s.nearBasket(p)&&s.nearBucket(p)<0))return close;
+    const result=s.interaction(p,handle,site,bagInHand());
     if(result[0]==='order'&&!inStationRange())return ['',''];
     if(result[0]==='i')return ['',''];
     return result;
@@ -692,17 +754,18 @@ async function main() {
     if(mode!=='walk'||phone.open||phone.reading||flying()||!primaryKey)return;
     const s=freight.ice,p=player();
     const vehicles={green:[parts.Green,parts.Tyres],jack:[parts.Jack,parts.Links,parts.Forks,parts.Rollers],cart:[cart],board:[parts.Board]};
+    if(['fit','uncover','panel','store','lights'].includes(primaryKey))return closing.focus(p);
     switch(primaryKey){
       case 'grip':return driving()?null:vehicles[nearBar];
       case 'e':case 'q':return vehicles.board;
       case 'b':{
-        if(carrying())return vehicles[nearby];
+        if(carrying())return vehicles[loads.target(p,'b')?.site];
         const box=nearby==='floor'?freight.groundBox(p):nearby==='board'?
           freight.boardStack(p,false)?.boxes[0]:freight.stack(nearby)[0];
         return [parts.boxes[freight.boxes.indexOf(box)]];
       }
       case 'v':return s.bucket<0?parts.pails[s.nearBucket(p)]:[parts.waterSpot];
-      case 'basket':return s.basket?null:[s.nearBasket(p)?.g];
+      case 'basket':return s.basket?vehicles[loads.target(p,'basket')?.site]:[s.nearBasket(p)?.g];
       case 'tow':return parts.mopCart;
       case 'park':case 'wring':return s.nearMop(p)?[parts.mopCart[0]]:null;
       case 'wipe':return [parts.puddles[s.wetSpot(p)]];
@@ -757,11 +820,7 @@ async function main() {
     else if((key==='b'||key==='r'&&carrying())&&!driving()&&stage!=='deliver'){
       const site=key==='r'?'floor':support()||(carrying()?'floor':'');
       if(!site)return;
-      if(!freight.moveBox(site,player(),boxStance,parts.boxes)){
-        ui(byId('hint'),'呢度唔夠位，行開少少再試');return;
-      }
-      pushing=carrying()||busy();gripping=true;gripStride=.74;
-      stopInput();route=[];
+      return startMove(loads.begin(player(),'b',site,key==='r'));
     }else return;
     dirty=true;updatePrompt();
   }
@@ -790,21 +849,20 @@ async function main() {
     cargo.innerHTML=jack?'放手 <kbd>R</kbd>':'搬起紙箱 <kbd>B</kbd>';localize(cargo);
     let hint='';
     if(!key||s.working||freight.squat)hint=label||'';
-    else if(s.basket)hint='E 放低紅籃 · R 放地下';
+    else if(s.basket||carrying())hint=label==='放地下'?'':touchMode?'':'E 放上去 · R 放地下';
     else if(key==='basket')hint='連貨一齊拎';
     else if(s.tool==='tow')hint='WASD 拖車 · M 停車攞地拖';
     else if(s.tool==='mop')hint=s.soaked?'地拖濕透 · 返黃車撳 E 扭乾':key==='wipe'?'E 來回拖地':'行近積水撳 E 吸水';
     else if(key==='tow')hint='E 拖黃車 · M 攞地拖';
-    else if(s.bucket>=0)hint=s.water[s.bucket]&&s.nearDrain(player())?'向前倒入去水位':s.nearTap(player())>=0?'對準滴水位':'搵空位放低水桶';
+    else if(s.bucket>=0)hint=label==='放上枱面'?'':s.water[s.bucket]&&s.nearDrain(player())?'向前倒入去水位':s.nearTap(player())>=0?'對準滴水位':'搵空位放低水桶';
     else if(s.tool==='spade')hint=s.full?'冰已裝好，放低冰鏟':'喺製冰櫃前鏟冰入藍籃';
     else if(s.drag)hint=s.full?'拖緊滿籃冰':s.canFill(player())?'掛好鐵鈎，再攞綠色冰鏟':'拖緊藍籃';
     else if(s.tool)hint='用鐵鈎勾住籃嘅手抽窿';
-    else if(carrying())hint=nearby?'E 放上去 · R 放地下':'E 蹲低放箱';
     else if(driving())hint=jack&&!freight.raised?
       (freight.seated()?'叉已插好，可以升起':'對準木卡板向前推，插到底'):
       cartBox.blocked||freight.blocked?'頂住咗，試吓退後轉軚':touchMode?'上推下拉 · 左右轉軚':'W 推 · S 拉 · A / D 轉軚';
     else if(key==='grip')hint=nearby?'行去車側可以搬箱':names[nearBar];
-    else if(key==='b')hint=nearby==='floor'?'地下紙箱':'行近扶手可以推車';
+    else if(key==='b')hint=nearby==='floor'?'':'行近扶手可以推車';
     else if(key==='v'){
       const id=s.nearBucket(player()),site=s.sites.indexOf(id);
       hint=(site>=0?tapNames[site]:'後備桶')+' · '+Math.floor(100*s.water[id])+'%';
@@ -818,7 +876,10 @@ async function main() {
     if(touchMode&&driving()&&!cartBox.blocked&&!freight.blocked){
       hint=jack&&!freight.straight()?'滑返中間回軚':jack&&!freight.raised&&!freight.seated()?'對準卡板推到底':'';
     }
-    ui(byId('hint'),hint,next?.name);
+    if(!handlingMove&&(closing.engaged||!current())&&!driving()&&!s.busy&&!carrying()){
+      ui(byId('hint'),'封檯 {0} / {1} · {2}',closing.count,closing.slots.length,
+        closing.hand?(label||'去冰檯'):closing.count===16?'去板架旁邊熄燈':'去右邊板架');
+    }else ui(byId('hint'),hint,next?.name);
   }
 
   const handset=new T.Mesh(new T.BoxGeometry(.078,.155,.013),new T.MeshStandardMaterial({color:0x10191c}));
@@ -856,7 +917,7 @@ async function main() {
     }
     body.remove(worker);
     ({worker,clip,mixer,walk,oppositeStep,stand,gait,motion,push:posePush,hand}=outfits.get(code));
-    body.add(worker);raisePhone(phone.open);
+    body.add(worker);cast(worker);raisePhone(phone.open);
   },raisePhone,()=>{
     freight.ice.stopLeaks();
     document.cookie='fishMarketDry=1; Max-Age=31536000; Path=/; SameSite=Strict';
@@ -935,7 +996,7 @@ async function main() {
     Object.assign(cartBox,newCart());freight.reset();jump.reset();body.position.y=0;lastTask="";run=false;byId("run").setAttribute("aria-pressed","false");latch=0;pushing=false;
     const practice=new URLSearchParams(location.search).get('practice');
     if(!freight.dry&&practice==='mop')freight.ice.spill[1]=100;
-    drawCart(cartBox);
+    closing.reset();handlingMove=null;drawCart(cartBox);
     actor.position.copy(pos(4.6,3.2,0));
     mode = null;
     savedView = null;
@@ -943,6 +1004,7 @@ async function main() {
     yaw = 0;
     if(practice==='fish'){actor.position.copy(pos(3.20,8.05,0));pitch=-.62;yaw=Math.PI;}
     if(practice==='pail'){actor.position.copy(pos(7.57,9.05,0));yaw=-.83;pitch=-.64;}
+    if(practice==='closing'){orders=[];actor.position.copy(pos(7.37,6.91,0));actor.rotation.y=Math.PI/2;yaw=-1.01;pitch=-.50;}
     if(practice==='basket'){actor.position.copy(pos(4.24,.97,0));yaw=Math.PI;pitch=-.56;}
     if(practice==='pallet'){
       actor.position.copy(pos(1.42,-2.74,0));
@@ -1152,16 +1214,6 @@ async function main() {
     } else {
       receipt.push({name:selected.name, price:bill()});
       selected = null;
-      if (!current()) {
-        setMode('done');
-        ui(byId('result'),'完成 {0} 張客單 · 營業額 {1} · 換桶超時 {2} 次',receipt.length,money(total()),freight.ice.missed);
-        byId('receipt').replaceChildren(...receipt.map(entry => {
-          const row = document.createElement('li');
-          row.innerHTML= '<span>' + entry.name + '</span><strong>' + money(entry.price) + '</strong>';localize(row);
-          return row;
-        }));
-        return;
-      }
       stage = 'pick';
     }
     setMode('walk');
@@ -1175,12 +1227,23 @@ async function main() {
     setMode('walk');
   }
 
+  function endShift(){
+    setMode('done');
+    if(!orders.length)ui(byId('result'),'封好冰檯');
+    else ui(byId('result'),'完成 {0} 張客單 · 營業額 {1} · 換桶超時 {2} 次',receipt.length,money(total()),freight.ice.missed);
+    byId('receipt').replaceChildren(...receipt.map(entry => {
+      const row = document.createElement('li');
+      row.innerHTML= '<span>' + entry.name + '</span><strong>' + money(entry.price) + '</strong>';localize(row);
+      return row;
+    }));
+  }
   function interact() {
     if(phone.open||phone.reading||flying())return;
     if(mode==='station')return confirm();
     if(mode!=='walk')return;
     const [key]=primary();
     if(!key)return;
+    if(['fit','uncover','panel','store','lights'].includes(key))return startMove(closing.begin(player(),closing.action(player())));
     if(key==='order')return orderAction();
     if(key==='grip')return toggleGrip();
     if(['e','q','b'].includes(key))return loading(key);
@@ -1576,6 +1639,20 @@ async function main() {
     pushing=carrying()||busy();
     if(pushing){gripping=true;gripStride=.74;}
     if (mode !== 'walk'&&mode!=='service') return false;
+    if(closing.animate(dt))dirty=true;
+    if(handlingMove){
+      const m=handlingMove,{start:a,end:b}=m;
+      m.t=Math.min(1,m.t+dt/m.duration);
+      const u=T.MathUtils.smoothstep(m.t,0,m.taking?.24:.22);
+      actor.position.set(a.x+u*(b.x-a.x),0,-a.y-u*(b.y-a.y));
+      actor.rotation.y=Math.PI-a.a-u*Math.atan2(Math.sin(b.a-a.a),Math.cos(b.a-a.a));
+      dirty=true;stride=0;
+      if(m.t===1){
+        m.complete();handlingMove=null;freight.ice.movingPail=null;stand();updatePrompt();
+      }
+      return false;
+    }
+    if(!current()&&closing.count===16&&!closing.on&&renderer.toneMappingExposure<=.271&&!busy()&&!carrying()&&!driving()){endShift();return false;}
     const squat=freight.squat,transfer=freight.transfer;
     if(freight.animate(dt)){dirty=true;if(!squat)updatePrompt();}
     if(transfer&&!freight.transfer)dirty=true;
@@ -1636,7 +1713,7 @@ async function main() {
       return false;
     }
     const automatic = route.length > 0;
-    const speed=phone.reading?1.29:busy()?ice.pace:automatic?2.6:running()?2.75:1.8;
+    const speed=phone.reading?1.29:closing.hand?1.36:carrying()?1.46:busy()?ice.pace:automatic?2.6:running()?2.75:1.8;
     if (automatic) {
       movement.subVectors(route[0],actor.position);
       while (movement.length()<.001) {
@@ -1650,6 +1727,18 @@ async function main() {
       const basis = follow.basis(yaw,right,forward);
       movement.set(right,0,-forward).applyAxisAngle(T.Object3D.DEFAULT_UP,basis);
       movement.clampLength(0,1).multiplyScalar(speed);
+      // An occupied pair of hands shortens the stride. Allow a few
+      // centimetres to start and stop without changing trolley steering.
+      const loaded=carrying()||ice.basket||ice.bucket>=0||closing.hand;
+      if(loaded&&!jump.air){
+        const accel=movement.lengthSq()?12:17;
+        const delta=Math.hypot(movement.x-jump.dx,movement.z-jump.dy);
+        const k=delta?Math.min(1,accel*dt/delta):1;
+        if(k<1){
+          movement.x=jump.dx+(movement.x-jump.dx)*k;
+          movement.z=jump.dy+(movement.z-jump.dy)*k;
+        }
+      }
       const [vx,vz]=jump.velocity(movement.x,movement.z,running(),dt);
       movement.set(vx,0,vz);
       if(!movement.lengthSq())return false;
@@ -1733,7 +1822,7 @@ async function main() {
       jump.advance(floor,dt);
       if(body.position.y!==jump.feet||animating||ice.working||prev||now-lastDrops>65){
         body.position.y=jump.feet;shadow.position.y=floor+.012;
-        shadow.material.opacity=.26/(1+Math.max(0,jump.feet-floor)*2);
+        shadow.material.opacity=.52/(1+Math.max(0,jump.feet-floor)*2);
         dirty=true;lastDrops=now;
       }
       const warns=taps.map(([x,y],i)=>Math.hypot(actor.position.x-x,actor.position.z+y)<1.6?ice.warning(i,t):'').filter(Boolean).join('\n');
@@ -1755,7 +1844,8 @@ async function main() {
       stride+=T.MathUtils.clamp(goal-stride,-6*dt,7*dt);
       gait(stride);motion(...jump.pose());
       pushBlend=T.MathUtils.clamp(pushBlend+(pushing ? 9 : -9)*dt,0,1);
-      if(greenHands||freight.squat||carrying()||ice.basket)posePush(0);
+      if(handlingMove?.kind==='lights'){posePush(0);posePush.pick(Math.sin(Math.PI*handlingMove.t),0);}
+      else if(handlingMove||closing.hand||greenHands||freight.squat||carrying()||ice.basket)posePush(0);
       else if(ice.tool==='mop'){
         posePush(0);posePush.mop(ice.stroke(player()));
       }else if(ice.tool==='tow'){
@@ -1788,14 +1878,25 @@ async function main() {
         parcel.position.y -= .025;
       }
       const pack=freight.squat?.box||freight.handBox;
-      const height=pack||ice.basket?posePush.carryHeight():undefined;
+      const height=pack||ice.basket||handlingMove||closing.hand?posePush.carryHeight():1.085;
       drawBaskets(ice,player(),height,posePush.apronFront);freight.draw(parts,player(),height);
       if(blending&&greenHands)posePush.handTruck(parts.Green,Math.min(pushBlend,T.MathUtils.smoothstep(freight.tilt,0,.32)));
-      if(blending&&(pack||ice.basket)){
+      const m=handlingMove;
+      let pose=closing.draw(m,player(),height);
+      if(m&&!['panel','lights'].includes(m.kind))pose=loads.pose(m,player(),height,posePush.apronFront);
+      if(blending&&pose){
+        if(pose.bucket)posePush.bucketTransfer(pose);else posePush.carry(pose.mesh,pose.b,pose);
+      }else if(blending&&(pack||ice.basket)){
         const load=ice.basket?.g||parts.boxes[freight.boxes.indexOf(pack)];
         posePush.carry(load,ice.basket,freight.squat?freight.liftPose():undefined);
       }
       drawTasks(ice,player(),hand.localToWorld(new T.Vector3(0,.075/worker.scale.x,0)));
+      closing.followLight(actor.position);
+      for(const [mesh,m] of contacts){
+        const h=mesh.position.y;
+        m.visible=h<.37;
+        if(m.visible){m.position.set(mesh.position.x,.009,mesh.position.z);m.rotation.z=mesh.rotation.y;m.material.opacity=.48*(1-h/.37);}
+      }
       renderer.render(scene,camera);
       glow(camera,focusTargets());
     }

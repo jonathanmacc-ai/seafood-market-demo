@@ -1,4 +1,4 @@
-import {ui} from './language.mjs?v=33u';
+import {ui} from './language.mjs?v=33v';
 // The listener follows the worker. Shop coordinates are in metres.
 const tanks = [
   [7.05,8.4,2.72,6.42],  // Lobster tank

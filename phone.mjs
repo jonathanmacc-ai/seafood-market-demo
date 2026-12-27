@@ -1,4 +1,4 @@
-import {ui} from './language.mjs?v=33u';
+import {ui} from './language.mjs?v=33v';
 export function setupPhone(canvas,sound,choose,raise,stopLeaks) {
   const el=id=>document.getElementById(id);
   const dialog=el('mobile'),button=el('phone'),rec=el('record'),stop=el('stop'),status=el('phoneNote'),

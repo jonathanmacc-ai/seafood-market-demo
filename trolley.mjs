@@ -263,7 +263,7 @@ export function pushPose(T,worker) {
     const shoulders=arms.map(({arm})=>point(arm));
     return 1.085+((shoulders[0].y+shoulders[1].y)*.5-1.345)*.6;
   };
-  push.carry=(object,basket,{bend=0,grip=1}={})=>{
+  const crouch=bend=>{
     if(bend>0){
       const anchors=legs.map(([,,foot])=>[point(foot),foot.getWorldQuaternion(new T.Quaternion())]);
       const hip=joint('Hips'),dest=point(hip);
@@ -278,7 +278,20 @@ export function pushPose(T,worker) {
       nod(joint('Spine'),1.47*bend,0);
       nod(neck,-.64*bend,0);
     }
-    const contact=Math.max(grip,Math.min(1,bend*1.6));
+  };
+  push.bucketTransfer=({bend,at,grip})=>{
+    crouch(.71*bend);
+    const local=worker.parent.worldToLocal(new T.Vector3(at.x,at.z,-at.y));
+    for(const {arm,elbow,hand,sign} of arms){
+      const rest=[arm,elbow,hand].map(o=>o.quaternion.clone());
+      const target=local.clone().add(sign>0?new T.Vector3(.04,.53,-.071):new T.Vector3(-.137,.09,-.07));
+      reachJoint(arm,elbow,hand,target,new T.Vector3(sign*.63,-.4,-.56));
+      [arm,elbow,hand].forEach((o,i)=>o.quaternion.slerp(rest[i],1-grip));
+    }
+  };
+  push.carry=(object,basket,{bend=0,grip=1}={})=>{
+    crouch(bend);
+    const contact=grip;
     if(!contact)return;
     nod(joint('Spine'),.103*(1-bend)*contact,0);
     nod(neck,.058*(1-bend)*contact,0);
@@ -287,7 +300,7 @@ export function pushPose(T,worker) {
     const frame=object.getWorldQuaternion(new T.Quaternion())
       .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI));
     // Approach from either end of a carton without crossing the wrists.
-    if(!basket){
+    if(!basket||basket.g){
       const facing=worker.parent.getWorldQuaternion(new T.Quaternion());
       if(new T.Vector3(0,0,1).applyQuaternion(frame).dot(new T.Vector3(0,0,1).applyQuaternion(facing))<0)
         frame.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI));
