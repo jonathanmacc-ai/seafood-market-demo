@@ -10,7 +10,7 @@ const tools=`
  ${cameraUI.air}
 </div>`;
 const style=`
-#studio{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;min-height:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#081516;color:#ebf5ef;font:14px system-ui,sans-serif;color-scheme:dark}
+#studio{position:fixed;top:0;left:0;transform-origin:0 0;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;z-index:1000;display:flex;flex-direction:column;min-height:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#081516;color:#ebf5ef;font:14px system-ui,sans-serif;color-scheme:dark}
 #studio [hidden]{display:none!important}
 #studio .pocBar{flex:none}
 #studio button,#studio input,#studio select,#studio a{font:inherit;color:inherit;letter-spacing:normal;border:1px solid #49605e;background:#223a3b;border-radius:8px;padding:8px;min-height:36px;cursor:pointer}
@@ -55,15 +55,61 @@ const style=`
 @media(max-width:560px){#studio #pDock{top:auto;bottom:0;right:0;width:100%;max-height:44dvh;border-radius:12px 12px 0 0}#studio #pInfo{font-size:11px}}
 `;
 
+const fitStyle=`
+#studio :is(#pTop,#pMenu,#pBar,#pView){min-width:0;max-width:100%}
+#studio #pTop #pFit{color:#ffda85}
+#studio #pTop #pExit{position:sticky;right:0;box-shadow:4px 0 #112224}
+#studio #pShelf{max-width:calc(var(--span) - 12px);max-height:calc(var(--available) - 12px)}
+#studio.short #pTracks{height:46px}
+#studio.tiny :is(#pTracks,#pMenu){display:none}
+#studio.tiny #pStick{width:48px}
+#studio #pDock{max-height:calc(100% - 52px)}
+@media(max-width:560px){#studio #pDock{max-height:48%}}
+@media(max-width:610px){#studio #pTop b{display:none}}
+@media(max-width:390px){#studio #pTop{gap:3px;padding-inline:3px}#studio #pTop button{min-width:30px;padding-inline:5px}}
+@media(pointer:coarse),(max-width:950px){
+ #studio input:not([type=range]),#studio select{font-size:16px!important}
+ #studio #pTop #pRatio{max-width:87px}
+}
+`;
+
 export function buildPanel(){
   const root=document.createElement('section');
   root.id='studio';root.lang='zh-HK';root.hidden=true;
-  root.innerHTML=`<style>${style}${cameraUI.style}</style>${cameraUI.top}${tools}${cameraUI.bar}${cameraUI.deck}
+  root.innerHTML=`<style>${style}${cameraUI.style}${fitStyle}</style>${cameraUI.top}${tools}${cameraUI.bar}${cameraUI.deck}
     <aside id="pDock" hidden></aside><dialog id="pShelf"></dialog>`;
+  const fit=document.createElement('button');
+  fit.id='pFit';fit.textContent='復位';fit.title='回到入鏡時嘅視野';
+  root.querySelector('#pExit').before(fit);
   document.body.append(root);
   root.querySelector('#pExtra').innerHTML=`
     <button id="pNew">＋ 新板</button><button id="pLoad">載入</button><button id="pAdd">＋ 加入鏡頭</button>
     <button id="pRec">● 錄鏡頭</button><button id="pPrev">−1 格</button><button id="pNext">＋1 格</button>
     <button id="pFocus">對焦</button><button id="pLens" aria-label="鏡頭參數" aria-expanded="false">光學</button>`;
   return root;
+}
+
+// The visual viewport can move independently of the layout viewport in a
+// mobile webview. Keep both ends of the editor inside the visible rectangle.
+export function fitStudio(root){
+  const viewport=window.visualViewport;
+  function fit(){
+    if(root.hidden)return;
+    const {width,height,offsetLeft,offsetTop,scale}=viewport??{
+      width:innerWidth,height:innerHeight,offsetLeft:0,offsetTop:0,scale:1};
+    if(!(width>0&&height>0&&scale>0))return;
+    const w=width*scale,h=height*scale;
+    Object.assign(root.style,{width:w+'px',height:h+'px',
+      transform:scale===1&&!offsetLeft&&!offsetTop?'none':
+        'translate('+offsetLeft+'px,'+offsetTop+'px) scale('+1/scale+')'});
+    root.classList.toggle('short',h<330);
+    root.classList.toggle('tiny',h<245);
+    root.style.setProperty('--available',height+'px');
+    root.style.setProperty('--span',width+'px');
+  }
+  viewport?.addEventListener('resize',fit);
+  viewport?.addEventListener('scroll',fit);
+  window.addEventListener('resize',fit);
+  window.addEventListener('pageshow',fit);
+  return fit;
 }

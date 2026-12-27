@@ -1,3 +1,4 @@
+import {lensClearance,actorContact} from './cam-visibility.mjs?v=33z';
 import {flowPoint,flowLift,heldEvent,cameraOrigin} from './cam-shared.mjs?v=33x';
 export const limits={x:[-4,11],z:[-14,7],y:[.06,14]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
@@ -33,9 +34,10 @@ export function sampleActor(clips,id,t,base){
   return {x:mix(a.x,b.x,u),y:mix(a.y,b.y,u),z:mix(a.z,b.z,u),pan:angle(a.pan,b.pan,u),
     phase:mix(a.phase,b.phase,u),stride:mix(a.stride,b.stride,u),jump:mix(a.jump,b.jump,u)};
 }
-export function sceneCamera({T,scene,camera,renderer,actor,outfits,target,updateWalls,swim,closing,worker,canWalk,floor}){
+export function sceneCamera({T,scene,geometry,camera,renderer,actor,outfits,target,updateWalls,swim,closing,worker,canWalk,floor}){
   const screen=renderer.domElement,cam=camera.clone();
   cam.clearViewOffset();
+  const clearance=lensClearance(T,geometry);
   const root=actor.position.clone(),view=camera.getWorldDirection(new T.Vector3());
   const origin=cameraOrigin({...root,pan:actor.rotation.y},{
     ...camera.position,pan:Math.atan2(view.x,-view.z),tilt:Math.asin(view.y),bank:0,
@@ -52,7 +54,7 @@ export function sceneCamera({T,scene,camera,renderer,actor,outfits,target,update
     if(!live){scene.add(node);node.add(r.worker)}
     const rest=[];
     r.worker.traverse(o=>{if(o.isBone)rest.push([o,o.position.clone(),o.quaternion.clone()])});
-    rigs.set(id,{r,node,live,rest,time:r.walk.time});
+    rigs.set(id,{r,node,live,rest,time:r.walk.time,head:r.worker.getObjectByName('mixamorig:Head'),touches:actorContact(T,r.worker)});
     people.push({id,name:id,live});
     poses[id]={...origin.actor,phase:0,stride:0,jump:0};
     if(!live)for(const dx of [.7,-.7,1.4,-1.4]){
@@ -122,8 +124,12 @@ export function sceneCamera({T,scene,camera,renderer,actor,outfits,target,update
     cam.rotation.set(lens.tilt,-lens.pan,lens.bank,'YXZ');
     cam.aspect=format.ratio;cam.fov=360/Math.PI*Math.atan(12/lens.mm);
     cam.updateProjectionMatrix();cam.updateMatrixWorld();
-    const aim=cam.getWorldDirection(new T.Vector3()).multiplyScalar(Math.min(lens.focus,4)).add(cam.position);
-    updateWalls(cam.position,aim);swim(t);
+    for(const {node,touches} of rigs.values()){
+      if(node.visible&&node.position.distanceToSquared(cam.position)<4&&touches(cam.position))node.visible=false;
+    }
+    const filmed=rigs.get(follow?.id||player);
+    clearance.update(cam,filmed.node.visible?filmed.head:null);
+    swim(t);
     const {width:w,height:h}=format;
     if(screen.width!==w||screen.height!==h)renderer.setSize(w,h,false);
     if(lens.dof){
@@ -148,6 +154,7 @@ export function sceneCamera({T,scene,camera,renderer,actor,outfits,target,update
     actor.visible=saved.visible;target.visible=saved.target;
     for(const [l,p,c] of lights){l.intensity=p;l.color.copy(c)}
     lighting.removeFromParent();lighting.dispose();
+    clearance.restore();
     closing.followLight(root);updateWalls(camera.position,root);
     rt?.dispose();quad.geometry.dispose();blur.dispose();
     renderer.setRenderTarget(null);renderer.setPixelRatio(saved.pixel);

@@ -1,4 +1,4 @@
-import {installStudio} from './studio.mjs?v=33x';
+import {installStudio} from './studio.mjs?v=33z';
 import {fitCounter} from './fixtures.mjs?v=33w';
 import {handling} from './handling.mjs?v=33v';
 import {closingShift} from './closing.mjs?v=33v';
@@ -1916,7 +1916,7 @@ async function main() {
     requestAnimationFrame(tick);
   }
   const studio=installStudio({
-    T,scene,camera,renderer,actor,target,outfits,updateWalls,swim,closing,canWalk,
+    T,scene,geometry,camera,renderer,actor,target,outfits,updateWalls,swim,closing,canWalk,
     floor:(x,z)=>freight.floor(x,-z),audio:updateSound,
     get worker(){return worker},
     ready:()=>mode==='walk'&&!settings.open&&!phone.open&&!phone.recording&&!phone.reading&&!flying()&&!busy()&&!lift,

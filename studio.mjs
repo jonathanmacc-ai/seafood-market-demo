@@ -1,7 +1,7 @@
 import {cameraPreferences,mountActorVisibility,setActorVisibility,mountEventTracks,
   mountAspectRatio,frameSize,aerialStep,snapTime,enhanceStill,photoDestination} from './cam-shared.mjs?v=33x';
-import {buildPanel} from './cam-panel.mjs?v=33x';
-import {sceneCamera,limits,sample,sampleActor} from './cam-scene.mjs?v=33x';
+import {buildPanel,fitStudio} from './cam-panel.mjs?v=33z';
+import {sceneCamera,limits,sample,sampleActor} from './cam-scene.mjs?v=33z';
 import {put,list,uid} from './cam-store.mjs?v=33x';
 import {movie,archiveClips} from './cam-media.mjs?v=33x';
 
@@ -20,6 +20,7 @@ const text=(box,tag,str,cls='')=>{
 export function installStudio(host){
   const root=buildPanel(),view=$('pView'),image=$('pImage'),ctx=image.getContext('2d',{alpha:false});
   const dock=$('pDock'),shelf=$('pShelf'),grid=$('pGrid'),line=$('pLine'),opener=$('studioButton');
+  const fit=fitStudio(root);
   const keys=new Set(),points=new Map(),share=photoDestination(navigator);
   const prefs='fish-postcam-optics-1';
   let world,b,t=0,lens,settings={},shots=[],history=[],future=[],selection=[],paste=[],lastAction='';
@@ -36,7 +37,9 @@ export function installStudio(host){
   };
   const fresh=()=>{
     const camera={...world.origin.camera};
-    for(const k of ['mm','f','focus'])if(settings[k]>0)camera[k]=settings[k];
+    // Start within the walking camera's field of view, even after a telephoto take.
+    for(const k of ['f','focus'])if(settings[k]>0)camera[k]=settings[k];
+    if(settings.mm>0)camera.mm=Math.min(settings.mm,camera.mm);
     return {id:uid(),name:'魚檔 '+new Date().toLocaleTimeString('en-GB'),duration:6,in:0,out:6,
       aspect:settings.aspect||(innerWidth<innerHeight?'9:16':'16:9'),dof:!!settings.dof,shutter:settings.shutter||60,
       camera,poses:copy(world.poses),cast:{},flags:{},keys:[],focus:[],lights:[],events:[],lock:false,
@@ -50,7 +53,8 @@ export function installStudio(host){
     if(world||!host.ready())return;
     host.pause();
     jumpTime=0;
-    world=sceneCamera(host);root.hidden=false;
+    world=sceneCamera(host);root.hidden=false;fit();
+    for(const id of ['pTop','pBar','pMenu'])$(id).scrollLeft=0;
     for(const el of document.querySelectorAll('body>header,body>main'))el.inert=true;
     try{settings=JSON.parse(localStorage.getItem(prefs)||'{}')||{}}catch{settings={}}
     eyes=mountActorVisibility({trigger:$('pEye'),panel:$('pPeople'),actors:world.people,
@@ -172,7 +176,7 @@ export function installStudio(host){
     if(active&&(host.fixed()||b.lock)){active=null;note('請先放低手上物件或放開車，再錄動作')}
     if(active){
       if(!b.poses[active])b.poses[active]={...world.poses[active]};
-      man={...sampleActor(b.events,active,t,b.poses[active])};yaw=Math.PI-man.pan;tilt=-.24;
+      man={...sampleActor(b.events,active,t,b.poses[active])};yaw=Math.PI-man.pan;tilt=-.24;followZoom=1;
     }else man=null;
     resetInput();sync();
   }
@@ -222,10 +226,11 @@ export function installStudio(host){
     if(!rate)seek(t);
     resetInput();closeDock();sync();
   }
+  let followZoom=1;
   function follow(){
     const a=man,r=2.3*Math.cos(tilt);
     return {...lens,x:a.x-Math.sin(yaw)*r,y:1.12+a.y+a.jump-2.3*Math.sin(tilt),z:a.z+Math.cos(yaw)*r,
-      pan:yaw,tilt,bank:0,mm:21,dof:false};
+      pan:yaw,tilt,bank:0,mm:Math.min(21,22*frameSize(b.aspect,100,100,false).ratio)*followZoom,dof:false};
   }
   let jumpTime=0;
   function tick(dt){
@@ -353,7 +358,8 @@ export function installStudio(host){
         change(()=>{b.poses[active]={...man,stride:0,jump:0};b.cast[active]=true});
         select(null);closeDock();trackUI.show(false);
       });
-      button(placement,'重設機位',()=>{if(!active)setLens({...world.origin.camera})});
+      button(placement,'重設機位',resetFraming);
+      if(settings.mm>0)button(placement,'上次焦距 '+Math.round(settings.mm)+' mm',()=>setLens({mm:settings.mm}));
       text(dock,'p','WASD 移動 · E / Q 升降 · F 對焦 · R 錄製 · 空白鍵預覽 · ⌘S 儲存');
     }
   }
@@ -495,6 +501,15 @@ export function installStudio(host){
     setLens({pan:Math.atan2(x,-z),tilt:Math.atan2(a.y+1.3-lens.y,Math.hypot(x,z))});
   };
   $('pDownView').onclick=()=>setLens({tilt:-Math.PI/2});
+  function resetFraming(){
+    fit();root.classList.remove('big');redraw=true;
+    if(job||record)return;
+    if(rate)play(0);
+    resetInput();closeDock();
+    if(active){yaw=Math.PI-man.pan;tilt=-.24;followZoom=1;return}
+    setLens({...world.origin.camera});
+  }
+  $('pFit').onclick=resetFraming;
   $('pExit').onclick=exit;
   $('pFull').onclick=()=>{root.classList.toggle('big');redraw=true};
   $('pPng').onclick=photo;
@@ -560,7 +575,7 @@ export function installStudio(host){
   grid.onpointermove=e=>{
     if(!edit||!grid.hasPointerCapture(e.pointerId))return;
     if(!edit.mark)return scrub(e.clientX);
-    const {x,lane,original,mark}=edit,unit=b.duration/grid.clientWidth;
+    const {x,lane,original,mark}=edit,unit=b.duration/grid.getBoundingClientRect().width;
     if(Math.abs(e.clientX-x)<3&&!edit.started)return;
     const other=lane.filter(k=>!selection.includes(k));
     const edges=original.flatMap(k=>k.t!=null?[k.t]:[k.start,k.end]);
@@ -578,6 +593,10 @@ export function installStudio(host){
     if(active){yaw+=dx*.005;tilt=clamp(tilt-dy*.004,-1.38,.55)}
     else setLens({pan:lens.pan+dx*.004,tilt:clamp(lens.tilt-dy*.004,-Math.PI/2,Math.PI/2)});
   };
+  function zoomBy(factor){
+    if(active){followZoom=clamp(followZoom*factor,.6,3);redraw=true}
+    else setLens({mm:clamp(lens.mm*factor,9,150)});
+  }
   view.onpointerdown=e=>{
     if(e.target!==view&&e.target!==image||job||rate||dock.contains(e.target))return;
     view.setPointerCapture(e.pointerId);points.set(e.pointerId,[e.clientX,e.clientY]);
@@ -590,7 +609,7 @@ export function installStudio(host){
     else{
       const p=Array.from(points.values()).find(p=>p!==old);
       const d=a=>Math.max(10,Math.hypot(a[0]-p[0],a[1]-p[1]));
-      setLens({mm:clamp(lens.mm*d(cur)/d(old),9,150)});
+      zoomBy(d(cur)/d(old));
     }
     points.set(e.pointerId,cur);
   };
@@ -599,7 +618,8 @@ export function installStudio(host){
     if(e.target!==image&&e.target!==view)return;
     e.preventDefault();
     const n=Math.exp(-clamp(e.deltaY||e.deltaX,-200,200)*.002);
-    setLens(e.shiftKey?e.metaKey||e.ctrlKey?{f:clamp(lens.f*n,1,16)}:{focus:clamp(lens.focus*n,.06,30)}:{mm:clamp(lens.mm*n,9,150)});
+    if(!e.shiftKey)zoomBy(n);
+    else setLens(e.metaKey||e.ctrlKey?{f:clamp(lens.f*n,1,16)}:{focus:clamp(lens.focus*n,.06,30)});
   };
   const stick=$('pStick');
   stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)};
