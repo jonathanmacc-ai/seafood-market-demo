@@ -1,9 +1,9 @@
 import {cameraPreferences,mountActorVisibility,setActorVisibility,mountEventTracks,
-  mountAspectRatio,frameSize,aerialStep,snapTime,enhanceStill,photoDestination} from './cam-shared.mjs?v=33x';
-import {buildPanel,fitStudio} from './cam-panel.mjs?v=33z';
-import {sceneCamera,limits,sample,sampleActor} from './cam-scene.mjs?v=33z';
-import {put,list,uid} from './cam-store.mjs?v=33x';
-import {movie,archiveClips} from './cam-media.mjs?v=33x';
+  mountSpawn,mountShotMotion,mountAspectRatio,frameSize,aerialStep,snapTime,enhanceStill,photoDestination} from './cam-shared.mjs?v=33z-poc1250';
+import {buildPanel,fitStudio} from './cam-panel.mjs?v=33z-poc1250';
+import {sceneCamera,limits,sample,sampleActor} from './cam-scene.mjs?v=33z-poc1250';
+import {put,list,uid} from './cam-store.mjs?v=33z-poc1250';
+import {movie,archiveClips} from './cam-media.mjs?v=33z-poc1250';
 
 const copy=structuredClone,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),frame=t=>Math.round(t*30)/30;
 const at=(k,t)=>Math.abs(k.t-t)<1/60;
@@ -59,13 +59,16 @@ export function installStudio(host){
     try{settings=JSON.parse(localStorage.getItem(prefs)||'{}')||{}}catch{settings={}}
     eyes=mountActorVisibility({trigger:$('pEye'),panel:$('pPeople'),actors:world.people,
       change:(ids,on)=>change(()=>{b.flags=setActorVisibility(b.flags,world.people,ids,on)})});
-    air=false;shots=[];paste=[];reset(fresh(),0);opener.blur();
+    air=true;paste=[];
+    if(b&&(b.placed||b.keys.length||b.focus.length||b.events.length||b.lights.length||shots.length))reset(b,t);
+    else reset({...fresh(),motion:b?.motion},0);
+    opener.blur();
     note('拖動轉鏡 · WASD 移動 · E / Q 升降 · ＋ 加幀');
   }
   function exit(){
     if(job){job.cancel=true;return}
     if(record)endTake();
-    flush();savePrefs();resetInput();closeDock();note('');shelf.close();trackUI.show(false);
+    placement.close();motionPanel.close();flush();savePrefs();resetInput();closeDock();note('');shelf.close();trackUI.show(false);
     $('pPeople').hidden=true;root.hidden=true;root.classList.remove('big');
     for(const el of document.querySelectorAll('body>header,body>main'))el.inert=false;
     try{world.restore()}finally{world=null;host.resume()}
@@ -145,7 +148,7 @@ export function installStudio(host){
   function sync(){
     const busy=locked();
     transport();syncAspect(b.aspect,busy);
-    $('pDrone').setAttribute('aria-pressed',air);$('pAir').hidden=!air;
+    $('pAir').hidden=!!active;
     $('pLock').setAttribute('aria-pressed',b.lock);
     $('pUndo').disabled=busy||!history.length;$('pRedo').disabled=busy||!future.length;
     for(const id of ['pHome','pLook','pDownView','pDrone','pScene','pNew','pSave','pLoad','pMovie','pFX','pLock','pIn','pOut','pSec','pClear','pAdd','pAdvanced','pLens','pFocus','pPrev','pNext','pStart','pPng'])$(id).disabled=busy;
@@ -393,7 +396,7 @@ export function installStudio(host){
         if(!bin){
           button(row,'載入',()=>{
             if(r.b.events.some(e=>!world.poses[e.actor])){text(shelf,'p','請先用角色碼解鎖片段所需嘅人物。');return}
-            shelf.close();shots=r.shots;air=false;reset(r.b,r.t);
+            shelf.close();shots=r.shots;air=true;reset(r.b,r.t);
           });
           button(row,'改名',()=>naming(r.b.name,async name=>{r.b.name=name;await put(r);library()}));
         }
@@ -488,13 +491,24 @@ export function installStudio(host){
     note(b.dof?'對焦 '+focus.toFixed(2)+' m':'景深已關閉');
   }
   function home(){
-    flush();savePrefs();shots=[];reset(fresh(),0);
+    if(locked())return;
+    select(null);const {x,y,z,pan,tilt,bank}=world.origin.camera;setLens({x,y,z,pan,tilt,bank});
   }
   function boundary(first){
     const value=frame(t);
     if(first?value<b.out:value>b.in)change(()=>{if(first)b.in=value;else b.out=value});
   }
-  $('pDrone').onclick=()=>{air=!air;if(air)home();sync()};
+  const placement=mountSpawn({actors:()=>world.people,pick:()=>world.pick(),notify:note,
+    ready:()=>!active&&!locked(),place:({id},{x,y,z})=>{
+      if(b.lock)return '請先解除鎖人';
+      if(!world.canWalk(x,z)||Math.abs(world.floor(x,z)-y)>.42)return '請對準可行走地面';
+      if(b.events.some(e=>e.actor===id))return '呢個角色已有錄製動作，請揀其他角色或新分鏡';
+      change(()=>{b.poses[id]={...world.poses[id],x,y:world.floor(x,z),z};b.flags[id]={...b.flags[id],off:false};b.cast[id]=true;b.placed=true})
+    }});
+  const motionPanel=mountShotMotion({
+    read:()=>b.motion,write:(o,begin)=>{if(begin)lastAction='';change(()=>b.motion=o,'motion')},
+    pick:()=>world.pick(),prepare:()=>{if(locked())return false;if(active)select(null);closeDock()},notify:note
+  });
   $('pHome').onclick=home;
   $('pLook').onclick=()=>{
     const a=sampleActor(b.events,world.player,t,world.poses[world.player]),x=a.x-lens.x,z=a.z-lens.z;

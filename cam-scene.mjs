@@ -1,5 +1,5 @@
 import {lensClearance,actorContact} from './cam-visibility.mjs?v=33z';
-import {flowPoint,flowLift,heldEvent,cameraOrigin} from './cam-shared.mjs?v=33x';
+import {moveShot,pickShotPoint,flowPoint,flowLift,heldEvent,cameraOrigin} from './cam-shared.mjs?v=33z-poc1250';
 export const limits={x:[-4,11],z:[-14,7],y:[.06,14]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -98,6 +98,7 @@ export function sceneCamera({T,scene,geometry,camera,renderer,actor,outfits,targ
   let rt;
   renderer.setPixelRatio(1);
   function draw(b,t,lens,format,follow){
+    if(!follow)lens=moveShot(lens,b.motion,t,b.duration,b.motion?.bend?b.keys.map(k=>({...k.v,at:k.t})):[]);
     const fx=sample(b.lights,t,b.light);
     const level=fx.level*(fx.pulse?(.75+.25*Math.cos(t*Math.PI*2*fx.pulse)):1);
     for(const [l,p] of lights)l.intensity=p*level;
@@ -160,5 +161,5 @@ export function sceneCamera({T,scene,geometry,camera,renderer,actor,outfits,targ
     renderer.setRenderTarget(null);renderer.setPixelRatio(saved.pixel);
     renderer.setSize(saved.size.x,saved.size.y);
   }
-  return {origin,poses,people,player,focus,draw,restore,canWalk,floor};
+  return {pick:()=>pickShotPoint(T,scene,cam),origin,poses,people,player,focus,draw,restore,canWalk,floor};
 }

@@ -1,4 +1,4 @@
-import {cameraUI} from './cam-shared.mjs?v=33x';
+import {cameraUI} from './cam-shared.mjs?v=33z-poc1250';
 
 const tools=`
 <div id="pView">

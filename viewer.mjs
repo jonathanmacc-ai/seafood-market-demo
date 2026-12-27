@@ -1,4 +1,4 @@
-import {installStudio} from './studio.mjs?v=33z';
+import {installStudio} from './studio.mjs?v=33z-poc1250';
 import {fitCounter} from './fixtures.mjs?v=33w';
 import {handling} from './handling.mjs?v=33v';
 import {closingShift} from './closing.mjs?v=33v';

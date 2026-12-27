@@ -1,4 +1,4 @@
-// PostOfficeCam V2_PostOfficeCam_20261227_1152 · pinned web runtime
+// PostOfficeCam V2_PostOfficeCam_20261227_1250 · pinned web runtime
 // PostOfficeCam · time-based XYZ through keys. Coordinates are plain {x,y,z}.
 // Units are world units and seconds. Pass null for an endpoint without a neighbour.
 export function flowPoint(prev,a,b,next,before,span,after,t,left,right,bounds=null) {
@@ -200,11 +200,11 @@ export function aerialStep(pose, input, seconds, {speed=8, boost=2.5, bounds={},
 // Hosts supply the stage, timeline and their own advanced tools.
 export const cameraUI=Object.freeze({
   top:`<div id="pTop" class="pocBar" role="group" aria-label="PostOfficeCam">
-    <b><i></i>PostOfficeCam</b><button id="pDrone" aria-pressed="false" title="由角色身邊起飛">航拍</button>
+    <b><i></i>PostOfficeCam</b><button id="pDrone" aria-pressed="false" title="環繞、曲線及手持感">運鏡</button>
     <select id="pRatio" aria-label="畫幅比例"></select><button id="pPng">截圖</button>
     <button id="pFull" aria-label="切換取景窗大小">⛶</button><button id="pExit">返回行路</button>
   </div>`,
-  air:`<div id="pAir" class="pocBar" role="group" aria-label="航拍操作" hidden>
+  air:`<div id="pAir" class="pocBar" role="group" aria-label="機位操作" hidden>
     <span id="pHeight"></span><button id="pHome">回原位</button><button id="pLook">望主角</button><button id="pDownView">俯拍</button>
   </div>`,
   bar:`<div id="pBar" class="pocBar" role="group" aria-label="剪接">
@@ -218,11 +218,27 @@ export const cameraUI=Object.freeze({
   </div>
   <div class="pLine" id="pMenu">
    <button id="pMovie" class="pRed">匯出影片</button>
-   <button id="pEye"></button><button id="pActor" aria-label="加入角色事件">＋ 事件</button><button id="pLock">鎖人</button><button id="pFX">燈光</button>
+   <button id="pEye"></button><button id="pActor" aria-label="加入角色事件">＋ 事件</button><button id="pSpawn">放置角色</button><button id="pLock">鎖人</button><button id="pFX">燈光</button>
    <label>總長 <input id="pSec" type="number" min="1" max="120" step="1" value="6"> 秒</label><button id="pIn">IN</button><button id="pOut">OUT</button><button id="pClear">全段</button><span id="pStatus"></span>
    <button id="pAdvanced" aria-expanded="false">進階</button>
   </div>`,
   style:`
+#studio #pSpawnList:not([hidden]){position:absolute;left:50%;bottom:14%;transform:translateX(-50%);z-index:1000;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:14px;width:min(300px,85%);max-height:65%;overflow:auto;background:#102424f7;border:1px solid #638980;border-radius:14px;pointer-events:auto}
+#studio #pSpawnList strong{width:100%;color:#ffdc86;font:600 15px system-ui}
+#studio #pSpawnList button{flex:auto;font:600 15px system-ui;color:#fff;background:#254443;border:1px solid #49716f;padding:10px;border-radius:8px}
+#studio #pMotion{position:absolute;right:8px;top:calc(54px + env(safe-area-inset-top));width:min(318px,95%);max-height:calc(100% - 72px - env(safe-area-inset-top));padding:12px;border:1px solid #56817b;border-radius:14px;background:#0b2021f7;color:#f2f8f6;font:14px system-ui;box-shadow:0 8px 32px #0006;overflow:auto;touch-action:pan-y;z-index:999;pointer-events:auto;box-sizing:border-box}
+#studio #pMotion[hidden]{display:none!important}
+#studio #pMotion>div{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:4px 0 8px}
+#studio #pMotion strong{flex:1;color:#ffdd90}
+#studio #pMotion small{display:block;color:#acd7ce;line-height:1.5}
+#studio #pMotion>label{display:grid;grid-template-columns:64px 1fr 52px;gap:5px;align-items:center;height:42px;margin:0}
+#studio #pMotion output{text-align:right;font:13px monospace;color:#ffdb89}
+#studio #pMotion input{width:100%;min-width:0;accent-color:#ffc966;touch-action:none;margin:0;padding:0;height:30px}
+#studio #pMotion input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:5px}
+#studio #pMotion button{font:600 14px system-ui;min-height:34px;background:#284646;color:#f1ffff;border:1px solid #42736f;padding:4px 8px;border-radius:7px;margin:0}
+#studio #pMotion #pMotionDone{background:#ffdc86;color:#122729}
+#studio #pMotion :disabled{opacity:.42}
+
 #studio #pEventRows{position:absolute;top:51px;z-index:15;left:50%;transform:translateX(-50%);max-width:98%;width:290px;max-height:24%;overflow:auto;touch-action:pan-y;pointer-events:auto}
 #studio #pEventRows[hidden]{display:none!important}
 #studio #pEventRows div{display:flex;gap:3px;margin-bottom:3px}
@@ -472,4 +488,132 @@ export function snapTime(raw,targets,unit,offsets=[0],fallback=raw){
   if(distance<=best){best=distance;value=target-offset}
  }
  return value
+}
+
+// Units are metres, radians and timeline seconds. Never write a rendered offset
+// into a keyframe. The same timestamp gives the same pose during export.
+export function shotMotion(input={}){
+ const n=(k,def,lo,hi)=>Number.isFinite(input[k])?Math.min(hi,Math.max(lo,input[k])):def;
+ const target=input.target;
+ return {target:target&&[target.x,target.y,target.z].every(Number.isFinite)?{x:target.x,y:target.y,z:target.z}:null,
+  arc:n('arc',0,-360,360),bend:n('bend',0,-100,100),on:!!input.on,link:input.link!==false,
+  speed:n('speed',1,.1,4),x:n('x',.25,0,2),y:n('y',.25,0,2)}
+}
+export function moveShot(base,opts,time,total,keys=[]){
+ const p={...base};
+ if(!opts)return p;
+ const rad=Math.PI/180,t=Math.max(0,Math.min(1,time/Math.max(total,1e-6)));
+ if(opts.bend&&keys.length>1){
+  const i=keys.findIndex(k=>k.at>time);
+  if(i>0){
+   const a=keys[i-1],b=keys[i],start=a.at+(a.wait||0);
+   if(time>start&&b.at>start){
+    const u=(time-start)/(b.at-start),s=u*u*(3-2*u);
+    const h=4*s*(1-s)*opts.bend/100;
+    p.x-=(b.z-a.z)*h;p.z+=(b.x-a.x)*h
+   }
+  }
+ }
+ if(opts.target){
+  const c=opts.target,dx=p.x-c.x,dz=p.z-c.z;
+  const a=opts.arc*rad*t,cs=Math.cos(a),sn=Math.sin(a);
+  p.x=c.x+dx*cs+dz*sn;p.z=c.z+dz*cs-dx*sn;
+  const r=Math.hypot(dx,dz);
+  if(r>1e-6)p.pan=Math.atan2(c.x-p.x,p.z-c.z);
+  if(r>1e-6||Math.abs(c.y-p.y)>1e-6)p.tilt=Math.atan2(c.y-p.y,r)
+ }
+ if(opts.on){
+  const w=2*Math.PI*time*opts.speed;
+  const noise=(w,phase)=>.52*Math.sin(.69*w+phase)+.29*Math.sin(1.63*w+2*phase)+.13*Math.sin(3.11*w)+.06*Math.sin(5.29*w+phase);
+  p.pan+=noise(w,.3)*rad*opts.x;p.tilt+=noise(.93*w,2.1)*rad*opts.y
+ }
+ return p
+}
+export function pickShotPoint(T,scene,cam,exclude){
+ cam.updateMatrixWorld(true);
+ const ray=new T.Raycaster(),meshes=[];
+ ray.setFromCamera({x:0,y:0},cam);ray.near=.12;ray.far=Math.min(cam.far,400);
+ scene.traverseVisible(m=>{if(m.isMesh&&m!==exclude&&!m.material?.transparent&&m.material?.visible!==false)meshes.push(m)});
+ const hit=ray.intersectObjects(meshes,false)[0];
+ return hit?{x:hit.point.x,y:hit.point.y,z:hit.point.z}:null
+}
+export function mountShotMotion({read,write,pick,prepare,notify}){
+ const el=id=>document.getElementById('p'+id),button=el('Drone'),panel=document.createElement('div');
+ panel.id='pMotion';panel.hidden=true;panel.setAttribute('role','group');panel.setAttribute('aria-label','運鏡設定');
+ panel.innerHTML='<div><strong>運鏡</strong><button id="pMotionReset">重設運鏡</button><button id="pMotionDone">完成</button></div><div><button id="pPick">鎖定畫面中心</button><button id="pUnlock">解除目標</button></div><small id="pMotionHint"></small>';
+ function slider(key,label,min,max,step,suffix){
+  const row=document.createElement('label');
+  row.innerHTML='<span>'+label+'</span><input type="range" aria-label="'+label+'" id="pM'+key+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output>';
+  const input=row.querySelector('input');input.dataset.suffix=suffix;
+  input.oninput=()=>update(key,Number(input.value),drag!==key);
+  input.onchange=input.onpointercancel=()=>drag=null;
+  panel.append(row)
+ }
+ slider('arc','環繞角度',-360,360,1,'°');slider('bend','平移曲度',-100,100,1,'%');
+ panel.insertAdjacentHTML('beforeend','<div><label><input id="pMon" type="checkbox">手持感</label><label><input id="pMlink" type="checkbox">連結 X / Y</label></div>');
+ slider('speed','速度',.1,4,.1,'×');slider('x','X 搖幅',0,2,.01,'°');slider('y','Y 搖幅',0,2,.01,'°');
+ document.getElementById('studio').append(panel);
+ let drag=null;
+ function sync(){
+  const o=shotMotion(read());
+  for(const k of ['speed','x','y','bend','arc']){
+   const input=el('M'+k);
+   input.value=o[k];input.nextElementSibling.textContent=o[k]+input.dataset.suffix;
+   input.disabled=k==='arc'?!o.target:k==='bend'?false:!o.on
+  }
+  for(const k of ['on','link'])el('M'+k).checked=o[k];
+  el('Unlock').disabled=!o.target;
+  el('MotionHint').textContent=o.target?'已鎖定空間點 · 按播放預覽環繞':'瞄準目標再鎖定。平移曲度需要兩個機位幀。'
+ }
+ function update(k,v,begin=true){
+  const o=shotMotion(read());o[k]=v;
+  if(o.link&&(k==='x'||k==='y'||k==='link'))o.x=o.y=k==='y'?o.y:o.x;
+  write(o,begin);drag=k;sync()
+ }
+ for(const k of ['on','link'])el('M'+k).onchange=e=>update(k,e.target.checked);
+ function close(){panel.hidden=true;button.setAttribute('aria-pressed','false');drag=null}
+ button.onclick=()=>{
+  if(!panel.hidden)return close();
+  if(prepare?.()===false)return;
+  sync();panel.hidden=false;button.setAttribute('aria-pressed','true')
+ };
+ el('MotionDone').onclick=close;
+ el('MotionReset').onclick=()=>{write(shotMotion(),true);sync()};
+ el('Pick').onclick=()=>{
+  const point=pick();
+  if(!point){notify('畫面中心未有目標，請瞄準實物');return}
+  const o=shotMotion(read());o.target=point;o.arc=o.arc||60;write(o,true);sync()
+ };
+ el('Unlock').onclick=()=>{write({...shotMotion(read()),target:null,arc:0},true);sync()};
+ for(const name of ['pointerdown','pointermove','touchstart','touchmove','wheel','keydown'])panel.addEventListener(name,e=>e.stopPropagation());
+ document.addEventListener('pointerdown',e=>{if(!panel.hidden&&!panel.contains(e.target)&&!button.contains(e.target))close()},true);
+ return {close,sync}
+}
+
+// Target coordinates are sampled when the user opens the picker. The host
+// resolves its floor and collision rules before committing an undoable edit.
+export function mountSpawn({actors,pick,place,ready,notify}){
+ const $=id=>document.getElementById(id),panel=document.createElement('div');
+ panel.id='pSpawnList';panel.hidden=true;panel.setAttribute('role','group');
+ panel.setAttribute('aria-label','選擇放置角色');$('studio').append(panel);
+ const close=()=>{panel.hidden=true;panel.replaceChildren()};
+ $('pSpawn').onclick=()=>{
+  if(!panel.hidden)return close();
+  if(!ready())return notify('請先返回鏡頭軌並暫停播放或錄製');
+  const hit=pick();
+  if(!hit)return notify('請將中心圓圈對準地面');
+  const title=document.createElement('strong');title.textContent='放置角色到圓圈位置';panel.append(title);
+  for(const p of [...actors(),null]){
+   const item=document.createElement('button');item.type='button';
+   item.textContent=p?p.name:'取消';
+   item.onclick=()=>{
+    close();if(!p||!ready())return;
+    const error=place(p,hit);notify(error||('已放置 '+p.name))
+   };
+   panel.append(item)
+  }
+  panel.hidden=false
+ };
+ document.addEventListener('pointerdown',e=>{if(!panel.hidden&&!panel.contains(e.target)&&!$('pSpawn').contains(e.target))close()},true);
+ return {close}
 }
